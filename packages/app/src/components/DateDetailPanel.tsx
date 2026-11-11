@@ -38,6 +38,7 @@ interface DayPlanPanelProps {
   /** SessionType id -> name. */
   typeNames: Record<string, string>;
   onReminderSent: (session: Session) => void;
+  onReschedule: (session: Session) => void;
 }
 
 export function DateDetailPanel({
@@ -59,6 +60,7 @@ export function DateDetailPanel({
   onOpenNote,
   typeNames,
   onReminderSent,
+  onReschedule,
 }: DayPlanPanelProps) {
   const [showAddList, setShowAddList] = useState(false);
 
@@ -240,6 +242,11 @@ export function DateDetailPanel({
                     <Text style={styles.joinText}>▶ {t("sessionType.join")}</Text>
                   </TouchableOpacity>
                 ) : null}
+                {!cancelled && !hasStarted(s) && (
+                  <TouchableOpacity style={styles.noteBtn} onPress={() => onReschedule(s)}>
+                    <Text style={styles.noteBtnText}>{t("week.reschedule")}</Text>
+                  </TouchableOpacity>
+                )}
                 {!cancelled && (
                   <TouchableOpacity style={styles.noteBtn} onPress={() => onOpenNote(s)}>
                     <Text style={styles.noteBtnText}>{sessionsWithNotes.has(s.id) ? t("notes.sessionHasNote") : t("notes.session")}</Text>

@@ -7,3 +7,5 @@ export { toWhatsAppNumber } from "./phone";
 export { numberToSpanishWords } from "./numberToWords";
 export { renderReminderTemplate } from "./reminderTemplate";
 export type { ReminderValues } from "./reminderTemplate";
+export { findOverlaps } from "./overlaps";
+export type { SlotCandidate } from "./overlaps";

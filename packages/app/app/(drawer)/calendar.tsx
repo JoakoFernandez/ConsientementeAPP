@@ -29,13 +29,18 @@ import { NoteEditorModal } from "../../src/components/NoteEditorModal";
 import { useSessionTypeStore } from "../../src/stores/sessionTypeStore";
 import { createClinicalNoteRepository } from "../../src/adapters/repositoryFactory";
 import { ClinicalNote } from "@consientemente/core";
+import { WeekView } from "../../src/components/WeekView";
+import { RescheduleModal } from "../../src/components/RescheduleModal";
+import { slotWarnings } from "../../src/utils/slotCheck";
+import { getWeekRange, formatTime } from "../../src/utils/date";
+import { colors, radius } from "../../src/theme";
 
 const noteRepo = createClinicalNoteRepository();
-import { colors, radius } from "../../src/theme";
+type ViewMode = "month" | "week";
 
 export default function Calendar() {
   const { selectedDate, currentMonth, setSelectedDate, setCurrentMonth, goToPrevMonth, goToNextMonth, goToToday } = useCalendarStore();
-  const { sessions, loadByRange: loadSessions, schedule, setStatus, markAttendance, markReminderSent } = useSessionStore();
+  const { sessions, loadByRange: loadSessions, schedule, setStatus, markAttendance, markReminderSent, reschedule } = useSessionStore();
   const { patients, load: loadPatients } = usePatientStore();
   // Subscribing to `exceptions` re-renders the calendar when vacations/holiday changes are edited.
   const { exceptions, load: loadExceptions } = useCalendarExceptionStore();
@@ -46,8 +51,12 @@ export default function Calendar() {
   const [timeOffMode, setTimeOffMode] = useState<TimeOffMode | null>(null);
   const [noteTarget, setNoteTarget] = useState<{ session: Session; note: ClinicalNote | null } | null>(null);
   const [dayNotes, setDayNotes] = useState<ClinicalNote[]>([]);
-  // Month whose sessions are currently in the store; auto-scheduling only runs against it.
-  const loadedMonthKey = useRef<string | null>(null);
+  const [viewMode, setViewMode] = useState<ViewMode>("month");
+  const [rescheduling, setRescheduling] = useState<Session | null>(null);
+  const week = getWeekRange(selectedDate);
+  const weekKey = viewMode === "week" ? toDateKey(week.from) : "";
+  // Date range whose sessions are currently in the store; auto-scheduling only runs inside it.
+  const loadedRange = useRef<{ from: Date; to: Date } | null>(null);
   // Days currently being auto-scheduled, to avoid concurrent runs creating duplicates.
   const ensuringDays = useRef(new Set<string>());
 
@@ -55,7 +64,7 @@ export default function Calendar() {
   useFocusEffect(
     useCallback(() => {
       loadMonthData();
-    }, [currentMonth])
+    }, [currentMonth, weekKey])
   );
 
   useEffect(() => {
@@ -67,13 +76,20 @@ export default function Calendar() {
     ensureScheduleSessions(selectedDate);
   }, [selectedDate]);
 
+  // Loads the visible range (month, or Monday-Sunday in week view) and creates its regular slots.
   async function loadMonthData() {
     setLoading(true);
-    loadedMonthKey.current = null;
-    const { from, to } = getMonthRange(currentMonth);
-    await Promise.all([loadPatients(), loadSessions(from, to), loadExceptions(), loadSessionTypes()]);
-    loadedMonthKey.current = toDateKey(from);
-    await ensureScheduleSessions(useCalendarStore.getState().selectedDate);
+    loadedRange.current = null;
+    const range = viewMode === "week" ? getWeekRange(useCalendarStore.getState().selectedDate) : getMonthRange(currentMonth);
+    await Promise.all([loadPatients(), loadSessions(range.from, range.to), loadExceptions(), loadSessionTypes()]);
+    loadedRange.current = range;
+    if (viewMode === "week") {
+      for (let i = 0; i < 7; i++) {
+        await ensureScheduleSessions(new Date(range.from.getFullYear(), range.from.getMonth(), range.from.getDate() + i));
+      }
+    } else {
+      await ensureScheduleSessions(useCalendarStore.getState().selectedDate);
+    }
     setLoading(false);
   }
 
@@ -85,8 +101,8 @@ export default function Calendar() {
   // cancelled with that reason, so the professional sees who was affected.
   async function ensureScheduleSessions(date: Date) {
     const dayKey = toDateKey(date);
-    const monthKey = toDateKey(new Date(date.getFullYear(), date.getMonth(), 1));
-    if (loadedMonthKey.current !== monthKey || ensuringDays.current.has(dayKey)) return;
+    const range = loadedRange.current;
+    if (!range || date < range.from || date >= range.to || ensuringDays.current.has(dayKey)) return;
     ensuringDays.current.add(dayKey);
     try {
       const cancelReason = getHoliday(date) ? CancelReason.HOLIDAY : getVacation(date) ? CancelReason.VACATION : undefined;
@@ -215,8 +231,30 @@ export default function Calendar() {
     dayActions.push({ label: t("dayOff.markHoliday"), onPress: () => setTimeOffMode("holiday") });
   }
 
+  /** Lists overlaps / holiday / vacation for a slot and asks to go ahead. True when clear or confirmed. */
+  async function confirmSlot(date: Date, duration: number, intro: string, excludeId?: string): Promise<boolean> {
+    const warnings = await slotWarnings(date, duration, excludeId);
+    if (!intro && warnings.length === 0) return true;
+    const details = warnings.length ? `\n\n${t("week.warnings")}\n• ${warnings.join("\n• ")}` : "";
+    return askConfirm(t("week.slotWarningTitle"), `${intro}${details}`.trim(), warnings.length ? t("week.saveAnyway") : t("common.confirm"), t("common.cancel"));
+  }
+
+  async function moveSession(session: Session, date: Date) {
+    setRescheduling(null);
+    const name = patients.find((p) => p.id === session.patientId)?.name ?? "";
+    let intro = t("week.moveConfirm", { name, date: formatDate(date), time: formatTime(date) });
+    if (session.status === SessionStatus.CONFIRMED) intro += `\n${t("week.reconfirm")}`;
+    if (!(await confirmSlot(date, session.duration, intro, session.id))) return;
+    try {
+      await reschedule(session.id, date);
+      await loadMonthData();
+    } catch (e: any) {
+      showAlert(t("common.error"), e?.message || String(e));
+    }
+  }
+
   async function createSession(input: SessionFormInput) {
-    if (!(await confirmBookingOn(input.date))) return;
+    if (!(await confirmSlot(input.date, input.duration, ""))) return;
     await schedule({
       patientId: input.patientId,
       date: input.date,
@@ -239,26 +277,93 @@ export default function Calendar() {
     });
   }
 
+  const dayPanel = (
+    <DateDetailPanel
+      date={selectedDate}
+      sessions={selectedDateSessions}
+      patients={patients}
+      holiday={selectedHoliday?.name ?? null}
+      vacation={
+        selectedVacation
+          ? `${t("dayOff.vacation")}: ${formatDate(fromDateKey(selectedVacation.startDate)!)} – ${formatDate(fromDateKey(selectedVacation.endDate)!)}${selectedVacation.note ? ` · ${selectedVacation.note}` : ""}`
+          : null
+      }
+      workingDayNote={workingDayOverride && nationalHoliday ? t("dayOff.workingDayBadge", { name: nationalHoliday.name }) : null}
+      dayActions={dayActions}
+      birthdays={selectedBirthdays}
+      onAddPatient={addPatient}
+      onNewSession={() => setShowSessionModal(true)}
+      onRemovePatient={(s) => setStatus(s.id, SessionStatus.CANCELLED, CancelReason.REMOVED)}
+      onToggleStatus={(s, status) => setStatus(s.id, status)}
+      onReactivate={(s) => setStatus(s.id, SessionStatus.WAITING_CONFIRMATION)}
+      onMarkAttendance={(s, attended) => markAttendance(s.id, attended)}
+      sessionsWithNotes={sessionsWithNotes}
+      typeNames={Object.fromEntries(sessionTypes.map((ty) => [ty.id, ty.name]))}
+      onReminderSent={(s) => markReminderSent(s.id)}
+      onOpenNote={(s) => setNoteTarget({ session: s, note: dayNotes.find((n) => n.sessionId === s.id) ?? null })}
+      onReschedule={setRescheduling}
+    />
+  );
+
   const monthNames = getMonthNames();
+  const shiftWeek = (days: number) =>
+    setSelectedDate(new Date(selectedDate.getFullYear(), selectedDate.getMonth(), selectedDate.getDate() + days));
+  const weekLast = new Date(week.to.getTime() - 1);
+  const title =
+    viewMode === "week"
+      ? `${week.from.getDate()} ${monthNames[week.from.getMonth()].slice(0, 3)} – ${weekLast.getDate()} ${monthNames[weekLast.getMonth()].slice(0, 3)} ${weekLast.getFullYear()}`
+      : `${monthNames[currentMonth.getMonth()]} ${currentMonth.getFullYear()}`;
 
   return (
     <View style={styles.container}>
       <View style={styles.monthNav}>
-        <TouchableOpacity onPress={goToPrevMonth} style={styles.navTouch}>
+        <TouchableOpacity
+          onPress={viewMode === "week" ? () => shiftWeek(-7) : goToPrevMonth}
+          style={styles.navTouch}
+          accessibilityLabel={viewMode === "week" ? t("week.prevWeek") : undefined}
+        >
           <Text style={styles.navBtn}>{"<"}</Text>
         </TouchableOpacity>
         <TouchableOpacity onPress={goToToday} style={styles.monthTouch}>
-          <Text style={styles.monthTitle}>
-            {monthNames[currentMonth.getMonth()]} {currentMonth.getFullYear()}
-          </Text>
+          <Text style={styles.monthTitle}>{title}</Text>
         </TouchableOpacity>
-        <TouchableOpacity onPress={goToNextMonth} style={styles.navTouch}>
+        <TouchableOpacity
+          onPress={viewMode === "week" ? () => shiftWeek(7) : goToNextMonth}
+          style={styles.navTouch}
+          accessibilityLabel={viewMode === "week" ? t("week.nextWeek") : undefined}
+        >
           <Text style={styles.navBtn}>{">"}</Text>
         </TouchableOpacity>
       </View>
 
+      <View style={styles.viewToggle}>
+        {(["month", "week"] as ViewMode[]).map((m) => (
+          <TouchableOpacity key={m} style={[styles.toggleBtn, viewMode === m && styles.toggleActive]} onPress={() => setViewMode(m)}>
+            <Text style={[styles.toggleText, viewMode === m && styles.toggleTextActive]}>{t(`week.${m}`)}</Text>
+          </TouchableOpacity>
+        ))}
+      </View>
+
       {loading ? (
         <ActivityIndicator size="large" color={colors.primary} style={{ marginTop: 20 }} />
+      ) : viewMode === "week" ? (
+        <>
+          <Text style={styles.dragHint}>{t("week.dragHint")}</Text>
+          <View style={styles.weekArea}>
+            <WeekView
+              weekStart={week.from}
+              sessions={sessions}
+              patients={patients}
+              holidays={getHolidaysForRange(week.from, new Date(week.to.getTime() - 1))}
+              vacationDays={vacationDays}
+              selectedDate={selectedDate}
+              onSelectDay={setSelectedDate}
+              onMove={moveSession}
+              onPressSession={setRescheduling}
+            />
+          </View>
+          <ScrollView style={styles.detailScroll}>{dayPanel}</ScrollView>
+        </>
       ) : (
         <>
           <CalendarGrid
@@ -270,34 +375,16 @@ export default function Calendar() {
             vacationDays={vacationDays}
             birthdayDays={birthdayDays}
           />
-          <ScrollView style={styles.detailScroll}>
-            <DateDetailPanel
-              date={selectedDate}
-              sessions={selectedDateSessions}
-              patients={patients}
-              holiday={selectedHoliday?.name ?? null}
-              vacation={
-                selectedVacation
-                  ? `${t("dayOff.vacation")}: ${formatDate(fromDateKey(selectedVacation.startDate)!)} – ${formatDate(fromDateKey(selectedVacation.endDate)!)}${selectedVacation.note ? ` · ${selectedVacation.note}` : ""}`
-                  : null
-              }
-              workingDayNote={workingDayOverride && nationalHoliday ? t("dayOff.workingDayBadge", { name: nationalHoliday.name }) : null}
-              dayActions={dayActions}
-              birthdays={selectedBirthdays}
-              onAddPatient={addPatient}
-              onNewSession={() => setShowSessionModal(true)}
-              onRemovePatient={(s) => setStatus(s.id, SessionStatus.CANCELLED, CancelReason.REMOVED)}
-              onToggleStatus={(s, status) => setStatus(s.id, status)}
-              onReactivate={(s) => setStatus(s.id, SessionStatus.WAITING_CONFIRMATION)}
-              onMarkAttendance={(s, attended) => markAttendance(s.id, attended)}
-              sessionsWithNotes={sessionsWithNotes}
-              typeNames={Object.fromEntries(sessionTypes.map((ty) => [ty.id, ty.name]))}
-              onReminderSent={(s) => markReminderSent(s.id)}
-              onOpenNote={(s) => setNoteTarget({ session: s, note: dayNotes.find((n) => n.sessionId === s.id) ?? null })}
-            />
-          </ScrollView>
+          <ScrollView style={styles.detailScroll}>{dayPanel}</ScrollView>
         </>
       )}
+
+      <RescheduleModal
+        session={rescheduling}
+        patientName={patients.find((p) => p.id === rescheduling?.patientId)?.name ?? ""}
+        onClose={() => setRescheduling(null)}
+        onSubmit={moveSession}
+      />
 
       {/* Outside the loading branch: reloading the month must not unmount (and reset) open modals. */}
       <SessionFormModal
@@ -343,4 +430,11 @@ const styles = StyleSheet.create({
   monthTouch: { paddingVertical: 4 },
   monthTitle: { fontSize: 18, fontWeight: "700", color: colors.text },
   detailScroll: { flex: 1 },
+  viewToggle: { flexDirection: "row", alignSelf: "center", gap: 6, marginTop: 8, marginBottom: 4 },
+  toggleBtn: { paddingHorizontal: 18, paddingVertical: 6, borderRadius: radius.sm, backgroundColor: colors.surfaceMuted },
+  toggleActive: { backgroundColor: colors.primary },
+  toggleText: { fontSize: 13, fontWeight: "700", color: colors.textSecondary },
+  toggleTextActive: { color: colors.white },
+  dragHint: { fontSize: 12, color: colors.textMuted, textAlign: "center", marginBottom: 4 },
+  weekArea: { flex: 3, minHeight: 320 },
 });
