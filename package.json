@@ -12,6 +12,8 @@
     "core:build": "npm run build -w packages/core",
     "desktop:dev": "npm run dev -w desktop",
     "docker:up": "docker-compose up -d",
-    "docker:down": "docker-compose down"
+    "docker:down": "docker-compose down",
+    "escrow:keygen": "node tools/escrow/keygen.mjs",
+    "escrow:recover": "node tools/escrow/recover.mjs"
   }
 }

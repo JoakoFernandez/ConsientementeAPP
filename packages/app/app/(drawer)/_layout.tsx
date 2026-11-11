@@ -4,6 +4,7 @@ import { useClinicStore } from "../../src/stores/clinicStore";
 import { t } from "../../src/i18n";
 import { colors } from "../../src/theme";
 import { MenuButton } from "../../src/components/MenuButton";
+import { LockButton } from "../../src/components/LockButton";
 import { setDocumentTitle } from "../../src/utils/documentTitle";
 
 // i18n key of each screen's title (header, drawer label and browser tab).
@@ -44,6 +45,7 @@ export default function DrawerLayout() {
         sceneContainerStyle: { backgroundColor: colors.background },
         drawerLabelStyle: { fontWeight: "600" },
         headerLeft: ({ tintColor }) => <MenuButton tintColor={tintColor} />,
+        headerRight: ({ tintColor }) => <LockButton tintColor={tintColor} />,
       }}
     >
       <Drawer.Screen name="dashboard" options={{ title: t("nav.dashboard"), drawerLabel: t("nav.dashboard") }} />

@@ -5,7 +5,8 @@
 
 export const ENCRYPTED_FORMAT = "consientemente-backup-encrypted";
 const VERSION = 1;
-const ITERATIONS = 310_000;
+export const PBKDF2_ITERATIONS = 310_000;
+const ITERATIONS = PBKDF2_ITERATIONS;
 
 interface EncryptedFile {
   format: typeof ENCRYPTED_FORMAT;
@@ -19,28 +20,38 @@ export function isCryptoAvailable(): boolean {
   return typeof globalThis.crypto?.subtle?.importKey === "function";
 }
 
-function toBase64(bytes: Uint8Array): string {
+export function toBase64(bytes: Uint8Array): string {
   let binary = "";
   for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
   return btoa(binary);
 }
 
-function fromBase64(text: string): Uint8Array<ArrayBuffer> {
+export function fromBase64(text: string): Uint8Array<ArrayBuffer> {
   const binary = atob(text);
   const bytes = new Uint8Array(new ArrayBuffer(binary.length));
   for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
   return bytes;
 }
 
-async function deriveKey(password: string, salt: Uint8Array<ArrayBuffer>, iterations: number): Promise<CryptoKey> {
-  const material = await crypto.subtle.importKey("raw", new TextEncoder().encode(password), "PBKDF2", false, ["deriveKey"]);
+/** AES-256-GCM key derived from a secret with PBKDF2-SHA256. */
+export async function deriveKey(
+  secret: string,
+  salt: Uint8Array<ArrayBuffer>,
+  iterations: number,
+  usages: KeyUsage[] = ["encrypt", "decrypt"]
+): Promise<CryptoKey> {
+  const material = await crypto.subtle.importKey("raw", new TextEncoder().encode(secret), "PBKDF2", false, ["deriveKey"]);
   return crypto.subtle.deriveKey(
     { name: "PBKDF2", hash: "SHA-256", salt, iterations },
     material,
     { name: "AES-GCM", length: 256 },
     false,
-    ["encrypt", "decrypt"]
+    usages
   );
+}
+
+export function randomBytes(length: number): Uint8Array<ArrayBuffer> {
+  return crypto.getRandomValues(new Uint8Array(new ArrayBuffer(length)));
 }
 
 function additionalData(format: string, version: number, iterations: number): Uint8Array<ArrayBuffer> {

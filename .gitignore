@@ -9,3 +9,6 @@ web-build/
 *.db-journal
 release/
 desktop/release/
+
+# Developer escrow private keys must never be committed
+*private-key*.jwk

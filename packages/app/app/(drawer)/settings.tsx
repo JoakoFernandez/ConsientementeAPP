@@ -7,6 +7,15 @@ import { useCalendarExceptionStore } from "../../src/stores/calendarExceptionSto
 import { removeDayOff } from "../../src/utils/dayOff";
 import { askConfirm, showAlert } from "../../src/utils/alert";
 import { exportEncryptedBackup, isBackupSupported, openEncryptedBackup, pickBackupFile } from "../../src/utils/backup";
+import { flushStorage } from "../../src/adapters/localStorage/storage";
+import {
+  changePassword,
+  escrowAvailable,
+  lockNow,
+  regenerateRecoveryCode,
+  vaultExists,
+} from "../../src/adapters/localStorage/vault";
+import { AUTO_LOCK_OPTIONS } from "../../src/stores/settingsStore";
 import { formatDate, fromDateKey } from "../../src/utils/date";
 import { CalendarException } from "@consientemente/core";
 import { setLanguage, getLanguage, t, Language } from "../../src/i18n";
@@ -15,7 +24,14 @@ import { colors, radius, cardShadow } from "../../src/theme";
 
 export default function Settings() {
   const { lastSync, syncing, syncNow, getStatus } = useSyncStore();
-  const { currency, setCurrency, showBirthdays, setShowBirthdays, lastBackupAt, setLastBackupAt } = useSettingsStore();
+  const {
+    currency, setCurrency, showBirthdays, setShowBirthdays, lastBackupAt, setLastBackupAt, autoLockMinutes, setAutoLockMinutes,
+  } = useSettingsStore();
+  const [currentPw, setCurrentPw] = useState("");
+  const [newPw, setNewPw] = useState("");
+  const [newPw2, setNewPw2] = useState("");
+  const [shownRecoveryCode, setShownRecoveryCode] = useState<string | null>(null);
+  const vaultActive = vaultExists();
   const [backupPassword, setBackupPassword] = useState("");
   const [backupPassword2, setBackupPassword2] = useState("");
   const [backupBusy, setBackupBusy] = useState(false);
@@ -60,6 +76,7 @@ export default function Settings() {
       );
       if (!ok) return;
       await backup.restore();
+      await flushStorage();
       showAlert(t("backup.title"), t("backup.restored"));
       window.location.reload();
     } catch (e: any) {
@@ -68,6 +85,21 @@ export default function Settings() {
     } finally {
       setBackupBusy(false);
     }
+  }
+
+  async function handleChangePassword() {
+    if (newPw.length < 8) return showAlert(t("common.error"), t("vault.tooShort"));
+    if (newPw !== newPw2) return showAlert(t("common.error"), t("vault.mismatch"));
+    if (!(await changePassword(currentPw, newPw))) return showAlert(t("common.error"), t("vault.wrongPassword"));
+    setCurrentPw("");
+    setNewPw("");
+    setNewPw2("");
+    showAlert(t("vault.securityTitle"), t("vault.passwordChanged"));
+  }
+
+  async function handleNewRecoveryCode() {
+    if (!(await askConfirm(t("vault.newRecoveryCode"), t("vault.newRecoveryConfirm"), t("common.confirm"), t("common.cancel")))) return;
+    setShownRecoveryCode(await regenerateRecoveryCode());
   }
 
   async function handleRemoveException(e: CalendarException) {
@@ -114,6 +146,40 @@ export default function Settings() {
           <Text style={styles.saveBtnText}>{t("common.save")}</Text>
         </TouchableOpacity>
       </View>
+
+      {vaultActive && (
+        <View style={styles.section}>
+          <Text style={styles.sectionTitle}>{t("vault.securityTitle")}</Text>
+          <Text style={styles.syncLabel}>{t("vault.securityText")}</Text>
+          <Text style={styles.label}>{t("vault.autoLock")}</Text>
+          <View style={styles.langRow}>
+            {AUTO_LOCK_OPTIONS.map((m) => (
+              <TouchableOpacity key={m} style={[styles.langBtn, autoLockMinutes === m && styles.langActive]} onPress={() => setAutoLockMinutes(m)}>
+                <Text style={[styles.langText, autoLockMinutes === m && styles.langTextActive]}>{t("vault.minutes", { n: m })}</Text>
+              </TouchableOpacity>
+            ))}
+          </View>
+          <TouchableOpacity style={styles.saveBtn} onPress={() => lockNow()}>
+            <Text style={styles.saveBtnText}>{t("vault.lockNow")}</Text>
+          </TouchableOpacity>
+
+          <Text style={[styles.label, { marginTop: 16 }]}>{t("vault.changePassword")}</Text>
+          <TextInput style={styles.input} value={currentPw} onChangeText={setCurrentPw} secureTextEntry placeholder={t("vault.currentPassword")} placeholderTextColor={colors.textMuted} />
+          <TextInput style={[styles.input, { marginTop: 6 }]} value={newPw} onChangeText={setNewPw} secureTextEntry placeholder={t("vault.newPassword")} placeholderTextColor={colors.textMuted} />
+          <TextInput style={[styles.input, { marginTop: 6 }]} value={newPw2} onChangeText={setNewPw2} secureTextEntry placeholder={t("vault.passwordConfirm")} placeholderTextColor={colors.textMuted} />
+          <TouchableOpacity style={styles.saveBtn} onPress={handleChangePassword}>
+            <Text style={styles.saveBtnText}>{t("vault.changePassword")}</Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity style={[styles.langBtn, { marginTop: 12 }]} onPress={handleNewRecoveryCode}>
+            <Text style={styles.langText}>{t("vault.newRecoveryCode")}</Text>
+          </TouchableOpacity>
+          {shownRecoveryCode && (
+            <Text style={styles.recoveryCode} selectable>{shownRecoveryCode}</Text>
+          )}
+          <Text style={[styles.syncLabel, { marginTop: 10 }]}>{escrowAvailable() ? t("vault.escrowOn") : t("vault.escrowOff")}</Text>
+        </View>
+      )}
 
       <View style={styles.section}>
         <Text style={styles.sectionTitle}>{t("backup.title")}</Text>
@@ -283,6 +349,10 @@ const styles = StyleSheet.create({
     backgroundColor: colors.primary, borderRadius: radius.sm, paddingVertical: 10, alignItems: "center", marginTop: 12,
   },
   saveBtnText: { color: colors.white, fontWeight: "700", fontSize: 14 },
+  recoveryCode: {
+    fontSize: 18, fontWeight: "700", letterSpacing: 2, textAlign: "center", color: colors.text, marginTop: 10,
+    paddingVertical: 10, backgroundColor: colors.warningLight, borderRadius: radius.sm,
+  },
   exceptionRow: {
     flexDirection: "row", alignItems: "center", paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: colors.border,
   },
