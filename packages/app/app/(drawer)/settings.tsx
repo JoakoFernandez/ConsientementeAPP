@@ -250,7 +250,7 @@ export default function Settings() {
           placeholder="https://meet.google.com/…"
           placeholderTextColor={colors.textMuted}
         />
-        <TouchableOpacity style={styles.saveBtn} onPress={handleSaveSessionPolicy}>
+        <TouchableOpacity style={styles.saveBtn} onPress={handleSaveSessionPolicy} testID="save-session-policy">
           <Text style={styles.saveBtnText}>{t("common.save")}</Text>
         </TouchableOpacity>
       </View>
