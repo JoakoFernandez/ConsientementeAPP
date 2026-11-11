@@ -1,22 +1,31 @@
 import { Linking } from "react-native";
-import { Patient, Session, toWhatsAppNumber } from "@consientemente/core";
+import { Patient, Session, renderReminderTemplate, toWhatsAppNumber } from "@consientemente/core";
 import { t } from "../i18n";
 import { useClinicStore } from "../stores/clinicStore";
 import { formatDate, formatTime } from "./date";
+
+/** The practice's template, or the default text of the current language. */
+export function reminderTemplate(): string {
+  return useClinicStore.getState().profile?.reminderTemplate || t("reminder.message");
+}
+
+export function reminderText(patient: Patient, session: Session, template = reminderTemplate()): string {
+  const profile = useClinicStore.getState().profile;
+  const date = new Date(session.date);
+  return renderReminderTemplate(template, {
+    nombre: patient.name.split(" ")[0],
+    fecha: formatDate(date),
+    hora: formatTime(date),
+    profesional: profile?.psychologistName || profile?.clinicName || "",
+    enlace: session.videoLink ?? "",
+  });
+}
 
 /** wa.me link with the reminder text for a session, or null when the patient has no valid phone. */
 export function reminderUrl(patient: Patient, session: Session): string | null {
   const number = toWhatsAppNumber(patient.phone ?? "");
   if (!number) return null;
-  const profile = useClinicStore.getState().profile;
-  const date = new Date(session.date);
-  const message = t("reminder.message", {
-    name: patient.name.split(" ")[0],
-    date: formatDate(date),
-    time: formatTime(date),
-    professional: profile?.psychologistName || profile?.clinicName || "",
-  });
-  return `https://wa.me/${number}?text=${encodeURIComponent(message)}`;
+  return `https://wa.me/${number}?text=${encodeURIComponent(reminderText(patient, session))}`;
 }
 
 export function sendReminder(patient: Patient, session: Session): void {

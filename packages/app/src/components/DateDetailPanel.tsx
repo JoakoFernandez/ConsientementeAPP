@@ -37,6 +37,7 @@ interface DayPlanPanelProps {
   onOpenNote: (session: Session) => void;
   /** SessionType id -> name. */
   typeNames: Record<string, string>;
+  onReminderSent: (session: Session) => void;
 }
 
 export function DateDetailPanel({
@@ -57,6 +58,7 @@ export function DateDetailPanel({
   sessionsWithNotes,
   onOpenNote,
   typeNames,
+  onReminderSent,
 }: DayPlanPanelProps) {
   const [showAddList, setShowAddList] = useState(false);
 
@@ -134,11 +136,19 @@ export function DateDetailPanel({
     return (
       <TouchableOpacity
         style={[styles.reminderBtn, !canSend && styles.reminderBtnDisabled]}
-        onPress={() => patient && sendReminder(patient, session)}
+        onPress={() => {
+          if (!patient) return;
+          sendReminder(patient, session);
+          onReminderSent(session);
+        }}
         disabled={!canSend}
       >
         <Text style={[styles.reminderText, !canSend && styles.reminderTextDisabled]}>
-          {canSend ? t("reminder.send") : t("reminder.noPhone")}
+          {!canSend
+            ? t("reminder.noPhone")
+            : session.reminderSentAt
+              ? t("reminder.sent", { time: formatTime(new Date(session.reminderSentAt)) })
+              : t("reminder.send")}
         </Text>
       </TouchableOpacity>
     );

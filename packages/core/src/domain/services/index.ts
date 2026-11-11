@@ -5,3 +5,5 @@ export { findExceptionsFor } from "./calendarExceptions";
 export { ageOn, nextBirthday, birthdayInYear, ageCategoryFor, ADULT_AGE } from "./age";
 export { toWhatsAppNumber } from "./phone";
 export { numberToSpanishWords } from "./numberToWords";
+export { renderReminderTemplate } from "./reminderTemplate";
+export type { ReminderValues } from "./reminderTemplate";

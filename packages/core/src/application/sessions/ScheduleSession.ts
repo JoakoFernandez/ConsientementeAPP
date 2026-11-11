@@ -19,6 +19,7 @@ export class ScheduleSession {
       typeId: input.typeId ?? null,
       fee: input.fee ?? null,
       videoLink: (input.videoLink ?? "").trim(),
+      reminderSentAt: null,
       createdAt: new Date(),
       updatedAt: new Date(),
     };

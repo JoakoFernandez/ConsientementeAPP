@@ -20,6 +20,8 @@ import { useSessionTypeStore } from "../../src/stores/sessionTypeStore";
 import { SessionTypeModal } from "../../src/components/SessionTypeModal";
 import { SessionType } from "@consientemente/core";
 import { formatCurrency } from "../../src/utils/formatters";
+import { renderReminderTemplate } from "@consientemente/core";
+import { formatTime } from "../../src/utils/date";
 import { formatDate, fromDateKey } from "../../src/utils/date";
 import { CalendarException } from "@consientemente/core";
 import { setLanguage, getLanguage, t, Language } from "../../src/i18n";
@@ -48,12 +50,30 @@ export default function Settings() {
   const [editingType, setEditingType] = useState<{ type: SessionType | null } | null>(null);
   const [noShowText, setNoShowText] = useState(String(profile?.noShowFeePercent ?? 0));
   const [defaultLink, setDefaultLink] = useState(profile?.defaultVideoLink ?? "");
+  const [template, setTemplate] = useState(profile?.reminderTemplate || t("reminder.message"));
   const { exceptions, load: loadExceptions } = useCalendarExceptionStore();
   const [lang, setLang] = useState<Language>(getLanguage());
   const [clinicName, setClinicName] = useState(profile?.clinicName ?? "");
   const [psychologistName, setPsychologistName] = useState(profile?.psychologistName ?? "");
 
   useEffect(() => { getStatus(); loadExceptions(); loadSessionTypes(); }, []);
+
+  async function handleSaveTemplate(next: string) {
+    // Saving the default text stores "" so it follows the language if it changes later.
+    await updateSettings({ reminderTemplate: next.trim() === t("reminder.message") ? "" : next });
+    setTemplate(next.trim() ? next : t("reminder.message"));
+    showAlert(t("reminder.templateTitle"), t("settings.saved"));
+  }
+
+  const sampleTime = new Date();
+  sampleTime.setHours(15, 0, 0, 0);
+  const templatePreview = renderReminderTemplate(template, {
+    nombre: "Ana",
+    fecha: formatDate(sampleTime),
+    hora: formatTime(sampleTime),
+    profesional: psychologistName || clinicName,
+    enlace: "https://meet.google.com/abc-defg-hij",
+  });
 
   async function handleSaveSessionPolicy() {
     const percent = Number(noShowText.replace(",", "."));
@@ -137,6 +157,7 @@ export default function Settings() {
       setClinicPhone(profile.phone);
       setNoShowText(String(profile.noShowFeePercent));
       setDefaultLink(profile.defaultVideoLink);
+      setTemplate(profile.reminderTemplate || t("reminder.message"));
     }
   }, [profile]);
 
@@ -233,6 +254,28 @@ export default function Settings() {
           <Text style={styles.saveBtnText}>{t("common.save")}</Text>
         </TouchableOpacity>
       </View>
+      <View style={styles.section}>
+        <Text style={styles.sectionTitle}>{t("reminder.templateTitle")}</Text>
+        <Text style={styles.syncLabel}>{t("reminder.templateHelp")}</Text>
+        <TextInput
+          style={[styles.input, { minHeight: 90, marginTop: 8, textAlignVertical: "top" }]}
+          value={template}
+          onChangeText={setTemplate}
+          multiline
+          testID="reminder-template"
+        />
+        <Text style={styles.label}>{t("reminder.preview")}</Text>
+        <Text style={styles.previewBox}>{templatePreview}</Text>
+        <View style={[styles.langRow, { marginTop: 10 }]}>
+          <TouchableOpacity style={[styles.langBtn, styles.langActive]} onPress={() => handleSaveTemplate(template)} testID="save-reminder-template">
+            <Text style={[styles.langText, styles.langTextActive]}>{t("common.save")}</Text>
+          </TouchableOpacity>
+          <TouchableOpacity style={styles.langBtn} onPress={() => handleSaveTemplate(t("reminder.message"))}>
+            <Text style={styles.langText}>{t("reminder.reset")}</Text>
+          </TouchableOpacity>
+        </View>
+      </View>
+
       <SessionTypeModal visible={editingType !== null} type={editingType?.type ?? null} onClose={() => setEditingType(null)} />
 
       {vaultActive && (
@@ -437,6 +480,9 @@ const styles = StyleSheet.create({
     backgroundColor: colors.primary, borderRadius: radius.sm, paddingVertical: 10, alignItems: "center", marginTop: 12,
   },
   saveBtnText: { color: colors.white, fontWeight: "700", fontSize: 14 },
+  previewBox: {
+    fontSize: 14, color: colors.text, backgroundColor: colors.successLight, borderRadius: radius.sm, padding: 10, lineHeight: 20,
+  },
   recoveryCode: {
     fontSize: 18, fontWeight: "700", letterSpacing: 2, textAlign: "center", color: colors.text, marginTop: 10,
     paddingVertical: 10, backgroundColor: colors.warningLight, borderRadius: radius.sm,

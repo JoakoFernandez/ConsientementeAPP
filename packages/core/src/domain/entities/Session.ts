@@ -16,6 +16,8 @@ export interface Session {
   fee: number | null;
   /** Video-call link for online sessions ("" if none). */
   videoLink: string;
+  /** When a WhatsApp reminder was last sent for this session. */
+  reminderSentAt: Date | null;
   createdAt: Date;
   updatedAt: Date;
 }

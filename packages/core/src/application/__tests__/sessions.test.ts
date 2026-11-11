@@ -212,3 +212,16 @@ describe("GetSessionsByDateRange", () => {
     expect(result).toHaveLength(2);
   });
 });
+
+describe("MarkReminderSent", () => {
+  it("stores when the reminder was sent", async () => {
+    const { MarkReminderSent } = await import("../sessions/MarkReminderSent");
+    const repo = createMockRepo();
+    const s = await new ScheduleSession(repo).execute({ patientId: "p1", date: new Date(), duration: 50 });
+    expect(s.reminderSentAt).toBeNull();
+    const at = new Date(2026, 10, 11, 9, 30);
+    await new MarkReminderSent(repo).execute(s.id, at);
+    expect((await repo.findById(s.id))?.reminderSentAt).toEqual(at);
+    await expect(new MarkReminderSent(repo).execute("nope")).rejects.toThrow("Session not found");
+  });
+});

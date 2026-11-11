@@ -16,6 +16,7 @@ const SCREEN_TITLES: Record<string, string> = {
   "patients/edit": "patient.editTitle",
   "patients/[id]": "nav.patients",
   "payments/index": "nav.payments",
+  reminders: "nav.reminders",
   reports: "nav.reports",
   help: "nav.help",
   settings: "nav.settings",
@@ -55,6 +56,7 @@ export default function DrawerLayout() {
       <Drawer.Screen name="patients/edit" options={{ title: t("patient.editTitle"), drawerItemStyle: { display: "none" } }} />
       <Drawer.Screen name="patients/[id]" options={{ title: t("nav.patients"), drawerItemStyle: { display: "none" } }} />
       <Drawer.Screen name="payments/index" options={{ title: t("nav.payments"), drawerLabel: t("nav.payments") }} />
+      <Drawer.Screen name="reminders" options={{ title: t("nav.reminders"), drawerLabel: t("nav.reminders") }} />
       <Drawer.Screen name="reports" options={{ title: t("nav.reports"), drawerLabel: t("nav.reports") }} />
       <Drawer.Screen name="help" options={{ title: t("nav.help"), drawerLabel: t("nav.help") }} />
       <Drawer.Screen name="settings" options={{ title: t("nav.settings"), drawerLabel: t("nav.settings") }} />

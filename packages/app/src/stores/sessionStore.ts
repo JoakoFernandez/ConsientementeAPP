@@ -7,6 +7,7 @@ import {
   SetSessionStatus,
   GetSessionsByDateRange,
   MarkSessionAttendance,
+  MarkReminderSent,
 } from "@consientemente/core";
 import {
   createSessionRepository,
@@ -21,6 +22,7 @@ const completeUseCase = new CompleteSession(repo);
 const cancelUseCase = new CancelSession(repo);
 const setStatusUseCase = new SetSessionStatus(repo);
 const getByRangeUseCase = new GetSessionsByDateRange(repo);
+const reminderSentUseCase = new MarkReminderSent(repo);
 const attendanceUseCase = new MarkSessionAttendance(
   repo,
   createPaymentRepository(),
@@ -41,6 +43,7 @@ interface SessionState {
   remove: (id: string) => Promise<void>;
   /** Attended -> COMPLETED (+ pending charge for per-session patients); not attended -> NO_SHOW. */
   markAttendance: (id: string, attended: boolean) => Promise<void>;
+  markReminderSent: (id: string) => Promise<void>;
 }
 
 export const useSessionStore = create<SessionState>((set) => ({
@@ -86,6 +89,12 @@ export const useSessionStore = create<SessionState>((set) => ({
   },
   markAttendance: async (id, attended) => {
     await attendanceUseCase.execute(id, attended);
+    const updated = await repo.findById(id);
+    if (!updated) return;
+    set((state) => ({ sessions: state.sessions.map((s) => (s.id === id ? updated : s)) }));
+  },
+  markReminderSent: async (id) => {
+    await reminderSentUseCase.execute(id);
     const updated = await repo.findById(id);
     if (!updated) return;
     set((state) => ({ sessions: state.sessions.map((s) => (s.id === id ? updated : s)) }));

@@ -44,7 +44,7 @@ function patient(id: string, frequency: PaymentFrequency, amount: number): Patie
 function session(id: string, patientId: string): Session {
   return {
     id, patientId, date: new Date(2026, 10, 10, 15, 0), duration: 50, notes: "",
-    status: SessionStatus.CONFIRMED, cancelReason: null, typeId: null, fee: null, videoLink: "", createdAt: new Date(), updatedAt: new Date(),
+    status: SessionStatus.CONFIRMED, cancelReason: null, typeId: null, fee: null, videoLink: "", reminderSentAt: null, createdAt: new Date(), updatedAt: new Date(),
   };
 }
 

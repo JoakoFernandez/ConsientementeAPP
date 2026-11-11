@@ -2,6 +2,8 @@ import React, { useCallback, useState } from "react";
 import { View, Text, TouchableOpacity, StyleSheet, ScrollView, ActivityIndicator } from "react-native";
 import { useRouter, useFocusEffect } from "expo-router";
 import { GetDashboardData, DashboardData } from "@consientemente/core";
+import { isActiveSession } from "../../src/utils/dayOff";
+import { getDayRange } from "../../src/utils/date";
 import { createPaymentRepository, createSessionRepository } from "../../src/adapters/repositoryFactory";
 import { useClinicStore } from "../../src/stores/clinicStore";
 import { usePatientStore } from "../../src/stores/patientStore";
@@ -13,7 +15,8 @@ import { formatCurrency } from "../../src/utils/formatters";
 import { t } from "../../src/i18n";
 import { colors, radius, cardShadow } from "../../src/theme";
 
-const dashboardUseCase = new GetDashboardData(createPaymentRepository(), createSessionRepository());
+const sessionRepo = createSessionRepository();
+const dashboardUseCase = new GetDashboardData(createPaymentRepository(), sessionRepo);
 
 export default function Dashboard() {
   const router = useRouter();
@@ -24,11 +27,16 @@ export default function Dashboard() {
   const daysSinceBackup = lastBackupAt ? Math.floor((Date.now() - new Date(lastBackupAt).getTime()) / 86400000) : null;
   const needsBackup = isBackupSupported() && (daysSinceBackup === null || daysSinceBackup >= 7);
   const [data, setData] = useState<DashboardData | null>(null);
+  const [tomorrowPending, setTomorrowPending] = useState(0);
 
   // Reload every time the screen gains focus so counters reflect changes made elsewhere.
   useFocusEffect(
     useCallback(() => {
       dashboardUseCase.execute().then(setData);
+      const tomorrow = new Date();
+      tomorrow.setDate(tomorrow.getDate() + 1);
+      const { from, to } = getDayRange(tomorrow);
+      sessionRepo.findByDateRange(from, to).then((list) => setTomorrowPending(list.filter((s) => isActiveSession(s) && !s.reminderSentAt).length));
       loadPatients();
     }, [])
   );
@@ -99,6 +107,7 @@ export default function Dashboard() {
         <ActionButton icon="P" label={t("dashboard.patients")} onPress={() => router.push("/(drawer)/patients")} />
         <ActionButton icon="G" label={t("dashboard.payments")} onPress={() => router.push("/(drawer)/payments")} />
         <ActionButton icon="S" label={t("dashboard.reports")} onPress={() => router.push("/(drawer)/reports")} />
+        <ActionButton icon="✉" label={t("reminder.dashboardAction", { count: tomorrowPending })} onPress={() => router.push("/(drawer)/reminders")} />
       </View>
     </ScrollView>
   );

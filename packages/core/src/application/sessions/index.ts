@@ -4,3 +4,4 @@ export { CompleteSession } from "./CompleteSession";
 export { CancelSession } from "./CancelSession";
 export { SetSessionStatus } from "./SetSessionStatus";
 export { GetSessionsByDateRange } from "./GetSessionsByDateRange";
+export { MarkReminderSent } from "./MarkReminderSent";
