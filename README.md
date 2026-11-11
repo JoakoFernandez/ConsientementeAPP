@@ -3,18 +3,19 @@
 ## Features
 
 - **Dashboard:** today's sessions, pending payments, collected today, and quick actions
-- **Calendar (day plan):** each day is a button; selecting a day shows the **patients of the day** — regular-schedule patients for that weekday plus any added ones. Each patient on a day has two confirmation statuses: **waiting for confirmation** / **confirmed**. You can add any patient to any day, remove them, and toggle their status. A **"+ New Session"** button on the selected day opens a form to schedule a session (patient, date, time, duration, notes) for any date
+- **Calendar (day plan):** each day is a button; selecting a day shows the **patients of the day** — regular-schedule patients for that weekday (created automatically the first time the day is opened) plus any added ones. Removing a patient from a day cancels that session, so it is not re-added. Each patient on a day has two confirmation statuses: **waiting for confirmation** / **confirmed**. You can add any patient to any day, remove them, and toggle their status. A **"+ New Session"** button on the selected day opens a form to schedule a session (patient, date, time, duration, notes) for any date
 - **Holidays:** the calendar marks public holidays (Paraguay, including moveable ones via Easter computation) and warns before adding a patient on a holiday; weekends are also shown
 - **Patients:** register, search, view and edit patient records (DNI, age category, **multiple regular schedules** — weekday + time, payment plan, and **multiple bank accounts** with bank name, alias, and account number). From a patient's detail screen you can schedule a new session for that patient (date, time, duration) which then shows on the calendar, and browse the patient's full session history filtered as **all / upcoming / past** with status labels
-- **Payments:** register payments, filter by today/week/month, mark pending as paid, overdue detection
-- **Reports:** weekly/monthly summaries with CSV export
-- **Settings:** language (`Español (PY)` / `English` / `Italiano`), currency (Guaraníes Gs. / Dólares $), practice data editor, sync status
+- **Payments:** register payments as **paid** or **pending** (with invoice issued/pending), filter by today/week/month, mark pending as paid. Amounts accept thousands separators (`150.000`)
+- **Reports:** weekly/monthly summaries with CSV export (the export currently contains all payments)
+- **Settings:** language (`Español (PY)` / `English` / `Italiano`), currency (Guaraníes Gs. / Dólares $), practice data editor, sync button (sync is not implemented yet — see [Project status](#project-status--known-limitations))
 - **Help:** built-in FAQ screen (translated per language)
 - **First-run setup:** on first open the app asks for the practice name and professional's name before showing the dashboard
 - **Strict validation:** DNI and account numbers accept digits only, age must be 0–120, amounts must be numeric, and schedule times must follow `HH:MM` (e.g. `09:30`)
+- **Dashboard counters** refresh every time the dashboard is opened
 - **Navigation:** the dashboard offers action buttons to jump to any section (patients, calendar, payments, reports)
 - **Theme:** warm pastel executive palette (`src/theme.ts`), aimed at non-technical users
-- **i18n:** three languages — Spanish (Paraguay, voseo), English, and Italian (`src/i18n/`); language switch applies instantly and is kept in memory
+- **i18n:** three languages — Spanish (Paraguay, voseo), English, and Italian (`src/i18n/`); the language choice is not persisted yet and resets to Spanish on reload
 
 ## Tech Stack
 
@@ -38,8 +39,9 @@
 │   │       ├── utils/           # date & currency formatters
 │   │       └── theme.ts         # pastel palette + shared styles
 │   └── api-server/      # Backend API (Express, Prisma)
-├── desktop/             # Desktop app
+├── desktop/             # Electron wrapper (not wired up yet)
 ├── docker-compose.yml   # PostgreSQL + API + App containers
+├── AGENTS.md            # Contributor / AI-agent guide
 └── tsconfig.base.json   # Shared TS config
 ```
 
@@ -80,42 +82,62 @@ to future mobile packaging (Expo already targets Android/iOS).
 
 ## Database Schema (ER)
 
-The primary locally-stored tables (PostgreSQL mirror for the API uses the same model):
+Tables stored on the device (`localStorage` keys `consientemente_<table>` on web, `expo-sqlite`
+on native). Dates are stored as ISO strings.
 
 ```
-PATIENTS                    SESSIONS                    PAYMENTS
- ─────────                  ─────────                   ─────────
- id PK              ◆──── id PK                 ◆────   id PK
- clinicId FK •───────┘│     patientId FK ────────┘│      patientId FK
- name                │     clinicId FK            │      clinicId FK
- dni                 │     schedule (TIME)        sessionId FK ──► (nullable)
- age                 │     date                   frequency (PER_SESSION | WEEKLY | MONTHLY)
- minorFlag           │     status (SCHEDULED |    amount (int, cents)
- guardian            │            COMPLETED |     status (PAID | PENDING | OVERDUE)
- frequency           │            CANCELLED)
- fee (int, cents)    │     hour / notes
- notes               │
- createdAt           │
+PATIENTS                       SESSIONS                         PAYMENTS
+────────                       ────────                         ────────
+id PK                ◆───┬──── id PK                  ┌──────── id PK
+dni (digits)             └──── patientId FK            │         patientId FK ──► PATIENTS
+name                           date (date + time)      │         amount
+ageCategory (MINOR|ADULT)      duration (min)          │         date
+age                            notes                   │         frequency (PER_SESSION|WEEKLY|MONTHLY)
+parentsNames                   status                  │         status (PAID|PENDING|OVERDUE)
+regularSchedules (JSON:          WAITING_CONFIRMATION  │         invoiceStatus (ISSUED|PENDING)
+  [{weekDay, time}])             CONFIRMED             │         notes
+bankAccounts (JSON:              SCHEDULED             │         periodStart / periodEnd (nullable)
+  [{bankName, alias,             COMPLETED             │         paidAt (nullable)
+    accountNumber}])             CANCELLED             │         createdAt / updatedAt
+paymentFrequency               createdAt / updatedAt   │
+paymentAmount                                          │
+notes                                                  │
+isActive (soft delete)  ◆──────────────────────────────┘
+createdAt / updatedAt
 
-CLINIC_PROFILE                    SYNC_QUEUE          (reserved for future sync)
- ─────────────                    ──────────
- id PK                            id PK
- name                             operation (UPSERT|DELETE)
- psychologistName                 entity
- currency                         entityId
- createdAt                        payload JSON, status, attempts, timestamps
+CLINIC_PROFILE (single row)          SYNC_QUEUE (sqlite only, reserved for future sync)
+──────────────                       ──────────
+id PK                                id PK, entityType, entityId,
+clinicName                           operation (CREATE|UPDATE|DELETE),
+psychologistName                     payload (JSON), timestamp, synced
+createdAt / updatedAt
 ```
 
 Relationships:
 - `patients` 1 : N `sessions` (FK `patientId`)
 - `patients` 1 : N `payments` (FK `patientId`)
-- `payments N : 1 sessions` (optional FK `sessionId`)
-- all app tables belong to one `ClinicProfile` (FK `clinicId`)
+- legacy single-value columns `bankAccount`, `regularWeekDay`, `regularTime` are still read for
+  old installs and converted to the JSON lists
 
-> Note: the app's admin data (patients, sessions, payments, clinic profile) is stored
-> locally on-device (localStorage on web, sqlite on native). The API + PostgreSQL are
-> used for sync; your data lives on the device and is mirrored to the server when syncing.
-> On web the `syncStore` currently no-ops.
+> Note: all practice data lives on the device. The API + PostgreSQL schema
+> (`packages/api-server/prisma/schema.prisma`) is a mirror meant for future sync and is currently
+> behind the core model (see below).
+
+## Project status / known limitations
+
+Working: first-run setup, patients CRUD (no deactivate button yet), day-plan calendar with
+holidays, session scheduling, payments with invoice status, weekly/monthly reports, three languages.
+
+Not working or incomplete:
+- **Sync** is a stub — nothing is queued and "Sync now" does not contact the API.
+- **API/Prisma** schema is out of date (missing session statuses `WAITING_CONFIRMATION`/`CONFIRMED`,
+  no clinic profile, invoice status ignored on create).
+- **Desktop (Electron)** build is not wired into the workspaces and points at the wrong web-build folder.
+- **Language** is not persisted; **currency** is persisted only on web.
+- **Overdue** payments are never computed automatically.
+- CSV export ignores the selected period and shows patient IDs.
+
+See [`AGENTS.md`](AGENTS.md) for contributor conventions and the full list.
 
 ## Docker (no Node.js required)
 
@@ -145,29 +167,33 @@ docker-compose up -d --build
 
 ## Local Development (requires Node.js)
 
+Use **Node 18–22 LTS** with npm (Expo SDK 51 does not support newer Node versions).
+On Arch Linux: `sudo pacman -S nodejs-lts-jod npm` (replaces the `nodejs` package).
+
 ```bash
-# Start dependencies
-npm run docker:up
+# Install all workspaces
+npm install
 
-# Start API with hot-reload
-npm run api:dev
-
-# Start Expo app
-npm run app:dev
-
-# Start Expo in browser
-npm run app:web
-
-# Build shared core
+# Build the shared core (required before running the app or API, and after core changes)
 npm run core:build
 
 # Run core tests
-npm run core:test
+npm test -w packages/core
+
+# Start Expo in the browser
+npm run app:web
+
+# Start Expo dev server (native)
+npm run app:dev
+
+# Start PostgreSQL, then the API with hot-reload
+npm run docker:up
+npm run api:dev
 ```
 
 ## Prisma
 
 ```bash
-npm run prisma:generate  # Regenerate Prisma client
-npm run prisma:migrate   # Run pending migrations
+npm run prisma:generate -w packages/api-server  # Regenerate Prisma client
+npm run prisma:migrate -w packages/api-server   # Run pending migrations
 ```
