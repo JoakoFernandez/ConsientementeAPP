@@ -1,10 +1,11 @@
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useState } from "react";
 import { View, Text, TextInput, TouchableOpacity, FlatList, StyleSheet, ActivityIndicator } from "react-native";
 import { usePaymentStore } from "../../../src/stores/paymentStore";
 import { usePatientStore } from "../../../src/stores/patientStore";
-import { PaymentFrequency, InvoiceStatus } from "@consientemente/core";
-import { formatCurrency, getStatusColor, getInvoiceColor, currencySymbol } from "../../../src/utils/formatters";
-import { formatDate } from "../../../src/utils/date";
+import { useFocusEffect } from "expo-router";
+import { PaymentFrequency, PaymentStatus, InvoiceStatus } from "@consientemente/core";
+import { formatCurrency, getStatusColor, getInvoiceColor, currencySymbol, parseAmount } from "../../../src/utils/formatters";
+import { formatDate, getDayRange, getWeekRange, getMonthRange } from "../../../src/utils/date";
 import { t } from "../../../src/i18n";
 import { showAlert } from "../../../src/utils/alert";
 import { colors, radius, cardShadow } from "../../../src/theme";
@@ -20,28 +21,20 @@ export default function Payments() {
   const [newPatientId, setNewPatientId] = useState("");
   const [newFrequency, setNewFrequency] = useState(PaymentFrequency.PER_SESSION);
   const [newInvoiceStatus, setNewInvoiceStatus] = useState(InvoiceStatus.PENDING);
+  const [newStatus, setNewStatus] = useState(PaymentStatus.PAID);
 
-  useEffect(() => {
-    loadPaymentsForPeriod();
-    loadPatients();
-  }, [period]);
+  // Reload on focus: the payment store is shared with other screens (dashboard, patient detail).
+  useFocusEffect(
+    useCallback(() => {
+      loadPaymentsForPeriod();
+      loadPatients();
+    }, [period])
+  );
 
   function loadPaymentsForPeriod() {
     const now = new Date();
-    let from: Date, to: Date;
-    if (period === "daily") {
-      from = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-      to = new Date(from.getTime() + 86400000);
-    } else if (period === "weekly") {
-      const day = now.getDay();
-      const diff = now.getDate() - day + (day === 0 ? -6 : 1);
-      from = new Date(now.getFullYear(), now.getMonth(), diff);
-      to = new Date(from.getTime() + 7 * 86400000);
-    } else {
-      from = new Date(now.getFullYear(), now.getMonth(), 1);
-      to = new Date(now.getFullYear(), now.getMonth() + 1, 0);
-    }
-    loadByRange(from, to);
+    const range = period === "daily" ? getDayRange(now) : period === "weekly" ? getWeekRange(now) : getMonthRange(now);
+    loadByRange(range.from, range.to);
   }
 
   function getPatientName(id: string) {
@@ -60,14 +53,21 @@ export default function Payments() {
       showAlert(t("common.error"), t("payment.selectPatientAmount"));
       return;
     }
+    const amount = parseAmount(newAmount);
+    if (Number.isNaN(amount) || amount <= 0) {
+      showAlert(t("common.error"), t("patient.invalidAmount"));
+      return;
+    }
     await register({
       patientId: newPatientId,
-      amount: parseFloat(newAmount),
+      amount,
       date: new Date(),
       frequency: newFrequency,
+      status: newStatus,
       invoiceStatus: newInvoiceStatus,
     });
     setNewAmount("");
+    setNewStatus(PaymentStatus.PAID);
     setNewInvoiceStatus(InvoiceStatus.PENDING);
     setShowNewForm(false);
     loadPaymentsForPeriod();
@@ -123,6 +123,19 @@ export default function Payments() {
               >
                 <Text style={[styles.chipText, newFrequency === f && styles.chipTextActive]}>
                   {f === PaymentFrequency.PER_SESSION ? t("patient.perSession") : f === PaymentFrequency.WEEKLY ? t("patient.weekly") : t("patient.monthly")}
+                </Text>
+              </TouchableOpacity>
+            ))}
+          </View>
+          <Text style={styles.invoiceLabel}>{t("payment.status")}</Text>
+          <View style={styles.invoiceRow}>
+            {[PaymentStatus.PAID, PaymentStatus.PENDING].map((st) => (
+              <TouchableOpacity
+                key={st} style={[styles.invoiceChip, newStatus === st && styles.invoiceChipActive]}
+                onPress={() => setNewStatus(st)}
+              >
+                <Text style={[styles.chipText, newStatus === st && styles.chipTextActive]}>
+                  {st === PaymentStatus.PAID ? t("payment.paid") : t("payment.pending")}
                 </Text>
               </TouchableOpacity>
             ))}

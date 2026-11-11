@@ -16,7 +16,7 @@ export class PrismaSessionRepository implements SessionRepository {
     if (filters?.dateFrom || filters?.dateTo) {
       where.date = {};
       if (filters.dateFrom) where.date.gte = filters.dateFrom;
-      if (filters.dateTo) where.date.lte = filters.dateTo;
+      if (filters.dateTo) where.date.lt = filters.dateTo;
     }
     const sessions = await this.prisma.session.findMany({ where, orderBy: { date: "asc" } });
     return sessions.map(this.toDomain);
@@ -24,7 +24,7 @@ export class PrismaSessionRepository implements SessionRepository {
 
   async findByDateRange(from: Date, to: Date): Promise<Session[]> {
     const sessions = await this.prisma.session.findMany({
-      where: { date: { gte: from, lte: to } },
+      where: { date: { gte: from, lt: to } },
       orderBy: { date: "asc" },
     });
     return sessions.map(this.toDomain);

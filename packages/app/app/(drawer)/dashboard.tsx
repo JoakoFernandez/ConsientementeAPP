@@ -1,46 +1,28 @@
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useState } from "react";
 import { View, Text, TouchableOpacity, StyleSheet, ScrollView, ActivityIndicator } from "react-native";
-import { useRouter } from "expo-router";
-import { usePatientStore } from "../../src/stores/patientStore";
-import { useSessionStore } from "../../src/stores/sessionStore";
-import { usePaymentStore } from "../../src/stores/paymentStore";
+import { useRouter, useFocusEffect } from "expo-router";
+import { GetDashboardData, DashboardData } from "@consientemente/core";
+import { createPaymentRepository, createSessionRepository } from "../../src/adapters/repositoryFactory";
 import { useClinicStore } from "../../src/stores/clinicStore";
 import { formatCurrency } from "../../src/utils/formatters";
 import { t } from "../../src/i18n";
 import { colors, radius, cardShadow } from "../../src/theme";
 
+const dashboardUseCase = new GetDashboardData(createPaymentRepository(), createSessionRepository());
+
 export default function Dashboard() {
   const router = useRouter();
   const { profile } = useClinicStore();
-  const { patients, load: loadPatients } = usePatientStore();
-  const { sessions, loadByRange: loadSessions } = useSessionStore();
-  const { payments, loadByRange: loadPayments } = usePaymentStore();
-  const [loading, setLoading] = useState(true);
+  const [data, setData] = useState<DashboardData | null>(null);
 
-  useEffect(() => {
-    loadData();
-  }, []);
+  // Reload every time the screen gains focus so counters reflect changes made elsewhere.
+  useFocusEffect(
+    useCallback(() => {
+      dashboardUseCase.execute().then(setData);
+    }, [])
+  );
 
-  async function loadData() {
-    setLoading(true);
-    const today = new Date();
-    const start = new Date(today.getFullYear(), today.getMonth(), today.getDate());
-    const end = new Date(start.getTime() + 86400000);
-    await Promise.all([loadPatients(), loadSessions(start, end), loadPayments(start, end)]);
-    setLoading(false);
-  }
-
-  const todaySessions = sessions.filter((s) => {
-    const d = new Date(s.date);
-    const today = new Date();
-    return d.toDateString() === today.toDateString();
-  });
-  const pendingPayments = payments.filter((p) => p.status === "PENDING");
-  const collectedToday = payments
-    .filter((p) => p.status === "PAID")
-    .reduce((sum, p) => sum + p.amount, 0);
-
-  if (loading) {
+  if (!data) {
     return (
       <View style={styles.center}>
         <ActivityIndicator size="large" color={colors.primary} />
@@ -59,15 +41,15 @@ export default function Dashboard() {
 
       <View style={styles.statsRow}>
         <View style={[styles.statCard, { backgroundColor: colors.primaryLight }]}>
-          <Text style={styles.statNumber}>{todaySessions.length}</Text>
+          <Text style={styles.statNumber}>{data.todaySessionsCount}</Text>
           <Text style={styles.statLabel}>{t("dashboard.todaySessions")}</Text>
         </View>
         <View style={[styles.statCard, { backgroundColor: colors.warningLight }]}>
-          <Text style={styles.statNumber}>{pendingPayments.length}</Text>
+          <Text style={styles.statNumber}>{data.pendingPaymentsCount}</Text>
           <Text style={styles.statLabel}>{t("dashboard.pendingPayments")}</Text>
         </View>
         <View style={[styles.statCard, { backgroundColor: colors.successLight }]}>
-          <Text style={styles.statNumber}>{formatCurrency(collectedToday)}</Text>
+          <Text style={styles.statNumber}>{formatCurrency(data.totalCollectedToday)}</Text>
           <Text style={styles.statLabel}>{t("dashboard.collectedToday")}</Text>
         </View>
       </View>

@@ -11,6 +11,7 @@ export interface SessionFilters {
 export interface SessionRepository {
   findById(id: string): Promise<Session | null>;
   findAll(filters?: SessionFilters): Promise<Session[]>;
+  /** Half-open range: `from <= date < to`. */
   findByDateRange(from: Date, to: Date): Promise<Session[]>;
   findByPatientId(patientId: string): Promise<Session[]>;
   findByDate(date: Date): Promise<Session[]>;

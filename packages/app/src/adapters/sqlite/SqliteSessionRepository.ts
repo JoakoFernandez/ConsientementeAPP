@@ -15,7 +15,7 @@ export class SqliteSessionRepository implements SessionRepository {
     if (filters?.patientId) { query += " AND patientId=?"; params.push(filters.patientId); }
     if (filters?.status) { query += " AND status=?"; params.push(filters.status); }
     if (filters?.dateFrom) { query += " AND date>=?"; params.push(filters.dateFrom.toISOString()); }
-    if (filters?.dateTo) { query += " AND date<=?"; params.push(filters.dateTo.toISOString()); }
+    if (filters?.dateTo) { query += " AND date<?"; params.push(filters.dateTo.toISOString()); }
     query += " ORDER BY date ASC";
     const rows: any[] = await db.getAllAsync(query, ...params);
     return rows.map((r) => this.toDomain(r));

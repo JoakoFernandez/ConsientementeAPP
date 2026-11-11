@@ -3,7 +3,7 @@ import { View, Text, TextInput, TouchableOpacity, ScrollView, StyleSheet } from 
 import { Patient, PaymentFrequency, PatientAgeCategory, WeekDay, RegularSchedule, BankAccount } from "@consientemente/core";
 import { t } from "../i18n";
 import { showAlert } from "../utils/alert";
-import { currencySymbol, getWeekDayLabel } from "../utils/formatters";
+import { currencySymbol, getWeekDayLabel, parseAmount } from "../utils/formatters";
 import { colors, radius, cardShadow } from "../theme";
 
 export interface PatientFormData {
@@ -76,7 +76,7 @@ export function PatientForm({ initial, onSubmit }: PatientFormProps) {
     if (!age || Number.isNaN(ageNum)) return t("patient.invalidAge");
     if (ageNum < 0 || ageNum > 120) return t("patient.invalidAge");
 
-    const amountNum = parseFloat(paymentAmount);
+    const amountNum = parseAmount(paymentAmount);
     if (paymentAmount !== "" && (Number.isNaN(amountNum) || amountNum < 0)) return t("patient.invalidAmount");
 
     for (const s of schedules) {
@@ -109,7 +109,7 @@ export function PatientForm({ initial, onSubmit }: PatientFormProps) {
         parentsNames,
         regularSchedules: schedules.filter((s) => s.time.trim() !== ""),
         paymentFrequency,
-        paymentAmount: parseFloat(paymentAmount) || 0,
+        paymentAmount: parseAmount(paymentAmount) || 0,
         notes,
       });
     } finally {

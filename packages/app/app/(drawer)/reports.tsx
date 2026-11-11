@@ -1,9 +1,10 @@
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useState } from "react";
 import { View, Text, TouchableOpacity, FlatList, StyleSheet, ActivityIndicator, Share, Platform } from "react-native";
 import { usePaymentStore } from "../../src/stores/paymentStore";
 import { usePatientStore } from "../../src/stores/patientStore";
 import { formatCurrency } from "../../src/utils/formatters";
-import { formatDate } from "../../src/utils/date";
+import { useFocusEffect } from "expo-router";
+import { formatDate, getWeekRange, getMonthRange } from "../../src/utils/date";
 import { ExportToCSV } from "@consientemente/core";
 import { createPaymentRepository } from "../../src/adapters/repositoryFactory";
 import { t } from "../../src/i18n";
@@ -16,23 +17,16 @@ export default function Reports() {
   const { patients, load: loadPatients } = usePatientStore();
   const [period, setPeriod] = useState<"weekly" | "monthly">("monthly");
 
-  useEffect(() => {
-    loadPeriod();
-    loadPatients();
-  }, [period]);
+  // Reload on focus: the payment store is shared with other screens.
+  useFocusEffect(
+    useCallback(() => {
+      loadPeriod();
+      loadPatients();
+    }, [period])
+  );
 
   function loadPeriod() {
-    const now = new Date();
-    let from: Date, to: Date;
-    if (period === "weekly") {
-      const day = now.getDay();
-      const diff = now.getDate() - day + (day === 0 ? -6 : 1);
-      from = new Date(now.getFullYear(), now.getMonth(), diff);
-      to = new Date(from.getTime() + 7 * 86400000);
-    } else {
-      from = new Date(now.getFullYear(), now.getMonth(), 1);
-      to = new Date(now.getFullYear(), now.getMonth() + 1, 0);
-    }
+    const { from, to } = period === "weekly" ? getWeekRange(new Date()) : getMonthRange(new Date());
     loadByRange(from, to);
   }
 

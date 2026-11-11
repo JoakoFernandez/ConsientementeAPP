@@ -16,7 +16,7 @@ export class SqlitePaymentRepository implements PaymentRepository {
     if (filters?.status) { query += " AND status=?"; params.push(filters.status); }
     if (filters?.frequency) { query += " AND frequency=?"; params.push(filters.frequency); }
     if (filters?.dateFrom) { query += " AND date>=?"; params.push(filters.dateFrom.toISOString()); }
-    if (filters?.dateTo) { query += " AND date<=?"; params.push(filters.dateTo.toISOString()); }
+    if (filters?.dateTo) { query += " AND date<?"; params.push(filters.dateTo.toISOString()); }
     query += " ORDER BY date DESC";
     const rows: any[] = await db.getAllAsync(query, ...params);
     return rows.map((r) => this.toDomain(r));

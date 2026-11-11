@@ -20,7 +20,7 @@ function createMockPaymentRepo(): PaymentRepository {
     findById: vi.fn(async (id: string) => payments.get(id) ?? null),
     findAll: vi.fn(async () => Array.from(payments.values())),
     findByDateRange: vi.fn(async (from: Date, to: Date) =>
-      Array.from(payments.values()).filter((p) => p.date >= from && p.date <= to)
+      Array.from(payments.values()).filter((p) => p.date >= from && p.date < to)
     ),
     findByPatientId: vi.fn(async (patientId: string) =>
       Array.from(payments.values()).filter((p) => p.patientId === patientId)
@@ -68,6 +68,23 @@ describe("RegisterPayment", () => {
     expect(payment.status).toBe(PaymentStatus.PAID);
     expect(payment.paidAt).toBeInstanceOf(Date);
     expect(payment.notes).toBe("");
+  });
+
+  it("creates a PENDING payment without paidAt when status is given", async () => {
+    const repo = createMockPaymentRepo();
+    const useCase = new RegisterPayment(repo);
+
+    const payment = await useCase.execute({
+      patientId: "patient-1",
+      amount: 100000,
+      date: new Date("2026-07-01"),
+      frequency: PaymentFrequency.PER_SESSION,
+      status: PaymentStatus.PENDING,
+    });
+
+    expect(payment.status).toBe(PaymentStatus.PENDING);
+    expect(payment.paidAt).toBeNull();
+    expect(await repo.findPending()).toHaveLength(1);
   });
 
   it("creates payment with period dates for monthly frequency", async () => {
@@ -174,6 +191,19 @@ describe("GetPaymentsByDateRange", () => {
     const result = await useCase.execute(new Date("2026-07-01"), new Date("2026-07-31"));
     expect(result).toHaveLength(2);
   });
+
+  it("treats the range end as exclusive", async () => {
+    const repo = createMockPaymentRepo();
+    const useCase = new GetPaymentsByDateRange(repo);
+
+    const lastDay: Payment = { id: "1", patientId: "p1", amount: 50000, date: new Date(2026, 6, 31, 18, 0), frequency: PaymentFrequency.PER_SESSION, status: PaymentStatus.PAID, invoiceStatus: InvoiceStatus.PENDING, notes: "", periodStart: null, periodEnd: null, paidAt: new Date(), createdAt: new Date(), updatedAt: new Date() };
+    const nextMonth: Payment = { ...lastDay, id: "2", date: new Date(2026, 7, 1, 0, 0) };
+    await repo.save(lastDay);
+    await repo.save(nextMonth);
+
+    const result = await useCase.execute(new Date(2026, 6, 1), new Date(2026, 7, 1));
+    expect(result.map((p) => p.id)).toEqual(["1"]);
+  });
 });
 
 describe("GetPatientPayments", () => {
@@ -279,5 +309,19 @@ describe("GetDashboardData", () => {
     expect(data.todaySessionsCount).toBe(1);
     expect(data.pendingPaymentsCount).toBe(1);
     expect(data.totalCollectedToday).toBe(50000);
+  });
+
+  it("does not count cancelled sessions", async () => {
+    const paymentRepo = createMockPaymentRepo();
+    const sessionRepo = createMockSessionRepo();
+    const today = new Date();
+
+    vi.mocked(sessionRepo.findByDateRange).mockResolvedValue([
+      { id: "s1", patientId: "p1", date: today, duration: 50, notes: "", status: SessionStatus.CONFIRMED, createdAt: new Date(), updatedAt: new Date() },
+      { id: "s2", patientId: "p2", date: today, duration: 50, notes: "", status: SessionStatus.CANCELLED, createdAt: new Date(), updatedAt: new Date() },
+    ]);
+
+    const data = await new GetDashboardData(paymentRepo, sessionRepo).execute();
+    expect(data.todaySessionsCount).toBe(1);
   });
 });

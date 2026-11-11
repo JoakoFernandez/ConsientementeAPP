@@ -17,7 +17,7 @@ export class PrismaPaymentRepository implements PaymentRepository {
     if (filters?.dateFrom || filters?.dateTo) {
       where.date = {};
       if (filters.dateFrom) where.date.gte = filters.dateFrom;
-      if (filters.dateTo) where.date.lte = filters.dateTo;
+      if (filters.dateTo) where.date.lt = filters.dateTo;
     }
     const payments = await this.prisma.payment.findMany({ where, orderBy: { date: "desc" } });
     return payments.map(this.toDomain);
@@ -25,7 +25,7 @@ export class PrismaPaymentRepository implements PaymentRepository {
 
   async findByDateRange(from: Date, to: Date): Promise<Payment[]> {
     const payments = await this.prisma.payment.findMany({
-      where: { date: { gte: from, lte: to } },
+      where: { date: { gte: from, lt: to } },
       orderBy: { date: "desc" },
     });
     return payments.map(this.toDomain);

@@ -1,6 +1,6 @@
 import React from "react";
 import { View, Text, TouchableOpacity, StyleSheet } from "react-native";
-import { getMonthDays, isSameDay, isSameMonth } from "../utils/date";
+import { getMonthDays, isSameDay, isSameMonth, toDateKey } from "../utils/date";
 import { colors, radius } from "../theme";
 
 interface CalendarGridProps {
@@ -37,7 +37,7 @@ export function CalendarGrid({
           const isSelected = isSameDay(day, selectedDate);
           const inMonth = isSameMonth(day, currentMonth);
           const isToday = isSameDay(day, today);
-          const dateStr = day.toISOString().split("T")[0];
+          const dateStr = toDateKey(day);
           const hasSession = sessionDates.includes(dateStr);
           const hasPayment = paymentDates.includes(dateStr);
           const isHoliday = holidays[dateStr] != null;

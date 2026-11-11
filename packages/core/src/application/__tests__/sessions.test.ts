@@ -14,7 +14,7 @@ function createMockRepo(): SessionRepository {
     findById: vi.fn(async (id: string) => sessions.get(id) ?? null),
     findAll: vi.fn(async () => Array.from(sessions.values())),
     findByDateRange: vi.fn(async (from: Date, to: Date) =>
-      Array.from(sessions.values()).filter((s) => s.date >= from && s.date <= to)
+      Array.from(sessions.values()).filter((s) => s.date >= from && s.date < to)
     ),
     findByPatientId: vi.fn(async (patientId: string) =>
       Array.from(sessions.values()).filter((s) => s.patientId === patientId)

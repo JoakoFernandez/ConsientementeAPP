@@ -12,6 +12,7 @@ export interface PaymentFilters {
 export interface PaymentRepository {
   findById(id: string): Promise<Payment | null>;
   findAll(filters?: PaymentFilters): Promise<Payment[]>;
+  /** Half-open range: `from <= date < to`. */
   findByDateRange(from: Date, to: Date): Promise<Payment[]>;
   findByPatientId(patientId: string): Promise<Payment[]>;
   findByDate(date: Date): Promise<Payment[]>;

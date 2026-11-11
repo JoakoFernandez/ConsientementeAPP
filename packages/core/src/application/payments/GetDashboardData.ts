@@ -1,6 +1,7 @@
 import { PaymentRepository } from "../../domain/ports/PaymentRepository";
 import { SessionRepository } from "../../domain/ports/SessionRepository";
 import { PaymentStatus } from "../../domain/value-objects/PaymentStatus";
+import { SessionStatus } from "../../domain/value-objects/SessionStatus";
 
 export class GetDashboardData {
   constructor(
@@ -13,7 +14,9 @@ export class GetDashboardData {
     const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
     const todayEnd = new Date(todayStart.getTime() + 86400000);
 
-    const todaySessions = await this.sessionRepo.findByDateRange(todayStart, todayEnd);
+    const todaySessions = (await this.sessionRepo.findByDateRange(todayStart, todayEnd)).filter(
+      (s) => s.status !== SessionStatus.CANCELLED,
+    );
     const pendingPayments = await this.paymentRepo.findPending();
 
     const todayPayments = await this.paymentRepo.findByDateRange(todayStart, todayEnd);

@@ -9,18 +9,19 @@ export class RegisterPayment {
   constructor(private readonly paymentRepo: PaymentRepository) {}
 
   async execute(input: RegisterPaymentInput): Promise<Payment> {
+    const status = input.status ?? PaymentStatus.PAID;
     const payment: Payment = {
       id: newId(),
       patientId: input.patientId,
       amount: input.amount,
       date: input.date,
       frequency: input.frequency,
-      status: PaymentStatus.PAID,
+      status,
       invoiceStatus: input.invoiceStatus ?? InvoiceStatus.PENDING,
       notes: input.notes ?? "",
       periodStart: input.periodStart ?? null,
       periodEnd: input.periodEnd ?? null,
-      paidAt: new Date(),
+      paidAt: status === PaymentStatus.PAID ? new Date() : null,
       createdAt: new Date(),
       updatedAt: new Date(),
     };
@@ -34,6 +35,7 @@ export interface RegisterPaymentInput {
   amount: number;
   date: Date;
   frequency: PaymentFrequency;
+  status?: PaymentStatus;
   invoiceStatus?: InvoiceStatus;
   notes?: string;
   periodStart?: Date;

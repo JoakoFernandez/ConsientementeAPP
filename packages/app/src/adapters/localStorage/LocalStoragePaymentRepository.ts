@@ -36,7 +36,7 @@ export class LocalStoragePaymentRepository implements PaymentRepository {
     }
     if (filters?.dateTo) {
       const to = filters.dateTo.toISOString();
-      rows = rows.filter((r) => r.date <= to);
+      rows = rows.filter((r) => r.date < to);
     }
     rows.sort((a, b) => b.date.localeCompare(a.date));
     return rows.map((r) => this.toDomain(r));

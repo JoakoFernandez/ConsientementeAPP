@@ -10,6 +10,21 @@ export function formatCurrency(amount: number): string {
   return `${currencySymbol()} ${amount.toLocaleString("es-AR")}`;
 }
 
+// Parses user-typed amounts like "150.000" (Gs.) or "1,250.50" ($). Returns NaN if invalid.
+export function parseAmount(text: string): number {
+  const s = text.trim().replace(/\s/g, "");
+  if (!/^\d[\d.,]*$/.test(s)) return NaN;
+  if (useSettingsStore.getState().currency !== "USD") {
+    // Guaraníes have no decimals: every "." or "," is a thousands separator.
+    return Number(s.replace(/[.,]/g, ""));
+  }
+  // Dollars: the last separator is decimal only if followed by 1–2 digits.
+  const lastSep = Math.max(s.lastIndexOf("."), s.lastIndexOf(","));
+  const decimals = lastSep >= 0 ? s.length - lastSep - 1 : 0;
+  if (lastSep < 0 || decimals === 0 || decimals > 2) return Number(s.replace(/[.,]/g, ""));
+  return Number(`${s.slice(0, lastSep).replace(/[.,]/g, "")}.${s.slice(lastSep + 1)}`);
+}
+
 export function getFrequencyLabel(frequency: string): string {
   const labels: Record<string, string> = {
     PER_SESSION: "Por Sesión / Per Session",

@@ -1,5 +1,6 @@
 import { getLanguage } from "../i18n";
 import { WeekDay } from "@consientemente/core";
+import { toDateKey } from "./date";
 
 export interface HolidayInfo {
   date: Date;
@@ -88,7 +89,7 @@ export function getHolidaysForRange(from: Date, to: Date): Record<string, string
   for (let y = from.getFullYear(); y <= to.getFullYear(); y++) {
     for (const h of getHolidays(y)) {
       if (h.date >= from && h.date <= to) {
-        const key = h.date.toISOString().split("T")[0];
+        const key = toDateKey(h.date);
         result[key] = h.name;
       }
     }

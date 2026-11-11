@@ -66,17 +66,30 @@ export function formatTime(date: Date): string {
   }
 }
 
+// Local-time "YYYY-MM-DD" key. Never use toISOString() for day keys: it is UTC.
+export function toDateKey(date: Date): string {
+  const m = String(date.getMonth() + 1).padStart(2, "0");
+  const d = String(date.getDate()).padStart(2, "0");
+  return `${date.getFullYear()}-${m}-${d}`;
+}
+
+// All ranges are half-open: `from` inclusive, `to` exclusive (start of the next period).
+export function getDayRange(date: Date): { from: Date; to: Date } {
+  const from = new Date(date.getFullYear(), date.getMonth(), date.getDate());
+  const to = new Date(date.getFullYear(), date.getMonth(), date.getDate() + 1);
+  return { from, to };
+}
+
 export function getWeekRange(date: Date): { from: Date; to: Date } {
   const day = date.getDay();
   const diff = date.getDate() - day + (day === 0 ? -6 : 1);
   const from = new Date(date.getFullYear(), date.getMonth(), diff);
-  const to = new Date(from);
-  to.setDate(to.getDate() + 6);
+  const to = new Date(date.getFullYear(), date.getMonth(), diff + 7);
   return { from, to };
 }
 
 export function getMonthRange(date: Date): { from: Date; to: Date } {
   const from = new Date(date.getFullYear(), date.getMonth(), 1);
-  const to = new Date(date.getFullYear(), date.getMonth() + 1, 0);
+  const to = new Date(date.getFullYear(), date.getMonth() + 1, 1);
   return { from, to };
 }

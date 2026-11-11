@@ -1,5 +1,6 @@
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { View, Text, TouchableOpacity, StyleSheet, ScrollView, ActivityIndicator } from "react-native";
+import { useFocusEffect } from "expo-router";
 import { SessionStatus, Patient } from "@consientemente/core";
 import { useCalendarStore } from "../../src/stores/calendarStore";
 import { useSessionStore } from "../../src/stores/sessionStore";
@@ -9,7 +10,7 @@ import { DateDetailPanel } from "../../src/components/DateDetailPanel";
 import { SessionFormModal } from "../../src/components/SessionFormModal";
 import { t } from "../../src/i18n";
 import { confirmAction } from "../../src/utils/alert";
-import { getMonthNames } from "../../src/utils/date";
+import { getMonthNames, getMonthRange, isSameDay, toDateKey } from "../../src/utils/date";
 import { getHolidaysForRange, getHoliday, getWeekDay } from "../../src/utils/holidays";
 import { colors, radius } from "../../src/theme";
 
@@ -17,93 +18,94 @@ const DEFAULT_DURATION = 50;
 
 export default function Calendar() {
   const { selectedDate, currentMonth, setSelectedDate, setCurrentMonth, goToPrevMonth, goToNextMonth, goToToday } = useCalendarStore();
-  const { sessions, loadByRange: loadSessions, schedule, setStatus, remove } = useSessionStore();
+  const { sessions, loadByRange: loadSessions, schedule, setStatus } = useSessionStore();
   const { patients, load: loadPatients } = usePatientStore();
   const [loading, setLoading] = useState(true);
   const [showSessionModal, setShowSessionModal] = useState(false);
+  // Month whose sessions are currently in the store; auto-scheduling only runs against it.
+  const loadedMonthKey = useRef<string | null>(null);
+  // Days currently being auto-scheduled, to avoid concurrent runs creating duplicates.
+  const ensuringDays = useRef(new Set<string>());
 
-  useEffect(() => {
-    loadMonthData();
-  }, [currentMonth]);
+  // Reload on focus: the session store is shared with the patient detail screen.
+  useFocusEffect(
+    useCallback(() => {
+      loadMonthData();
+    }, [currentMonth])
+  );
 
   useEffect(() => {
     if (selectedDate.getMonth() === currentMonth.getMonth() && selectedDate.getFullYear() === currentMonth.getFullYear()) return;
     setCurrentMonth(new Date(selectedDate.getFullYear(), selectedDate.getMonth(), 1));
   }, [selectedDate]);
 
+  useEffect(() => {
+    ensureScheduleSessions(selectedDate);
+  }, [selectedDate]);
+
   async function loadMonthData() {
     setLoading(true);
-    const start = new Date(currentMonth.getFullYear(), currentMonth.getMonth(), 1);
-    const end = new Date(currentMonth.getFullYear(), currentMonth.getMonth() + 1, 0);
-    await Promise.all([loadPatients(), loadSessions(start, end)]);
-    ensureScheduleSessions();
+    loadedMonthKey.current = null;
+    const { from, to } = getMonthRange(currentMonth);
+    await Promise.all([loadPatients(), loadSessions(from, to)]);
+    loadedMonthKey.current = toDateKey(from);
+    await ensureScheduleSessions(useCalendarStore.getState().selectedDate);
     setLoading(false);
   }
 
   const selectedHoliday = getHoliday(selectedDate);
 
-  async function ensureScheduleSessions() {
+  // Materialises the regular-schedule sessions of a day. Reads fresh store state (not render
+  // closures) and treats CANCELLED sessions as existing, so removed patients are not re-added.
+  async function ensureScheduleSessions(date: Date) {
+    const dayKey = toDateKey(date);
+    const monthKey = toDateKey(new Date(date.getFullYear(), date.getMonth(), 1));
+    if (loadedMonthKey.current !== monthKey || getHoliday(date) || ensuringDays.current.has(dayKey)) return;
+    ensuringDays.current.add(dayKey);
     try {
-    if (selectedHoliday) return;
-    const dayWeekDay = getWeekDay(selectedDate);
-    const daySessions = sessions.filter(
-      (s) => new Date(s.date).toDateString() === selectedDate.toDateString()
-    );
-    const existingKeys = new Set(
-      daySessions.map((s) => {
-        const d = new Date(s.date);
-        const hh = String(d.getHours()).padStart(2, "0");
-        const mm = String(d.getMinutes()).padStart(2, "0");
-        return `${s.patientId}|${hh}:${mm}`;
-      })
-    );
-    const toCreate: { patient: Patient; time: string }[] = [];
-    for (const p of patients) {
-      if (!p.isActive) continue;
-      for (const sc of p.regularSchedules) {
-        if (sc.weekDay !== dayWeekDay) continue;
-        const key = `${p.id}|${sc.time}`;
-        if (!existingKeys.has(key)) toCreate.push({ patient: p, time: sc.time });
+      const dayWeekDay = getWeekDay(date);
+      const daySessions = useSessionStore.getState().sessions.filter((s) => isSameDay(new Date(s.date), date));
+      const existingKeys = new Set(
+        daySessions.map((s) => {
+          const d = new Date(s.date);
+          const hh = String(d.getHours()).padStart(2, "0");
+          const mm = String(d.getMinutes()).padStart(2, "0");
+          return `${s.patientId}|${hh}:${mm}`;
+        })
+      );
+      for (const p of usePatientStore.getState().patients) {
+        if (!p.isActive) continue;
+        for (const sc of p.regularSchedules) {
+          if (sc.weekDay !== dayWeekDay) continue;
+          const sessionDate = new Date(date);
+          const [h, m] = sc.time.split(":").map((n) => parseInt(n, 10));
+          sessionDate.setHours(h || 9, m || 0, 0, 0);
+          const hh = String(sessionDate.getHours()).padStart(2, "0");
+          const mm = String(sessionDate.getMinutes()).padStart(2, "0");
+          const key = `${p.id}|${hh}:${mm}`;
+          if (existingKeys.has(key)) continue;
+          existingKeys.add(key);
+          await schedule({
+            patientId: p.id,
+            date: sessionDate,
+            duration: DEFAULT_DURATION,
+            status: SessionStatus.WAITING_CONFIRMATION,
+          });
+        }
       }
-    }
-    for (const { patient, time } of toCreate) {
-      const date = new Date(selectedDate);
-      const [h, m] = time.split(":").map((n) => parseInt(n, 10));
-      date.setHours(h || 9, m || 0, 0, 0);
-      await schedule({
-        patientId: patient.id,
-        date,
-        duration: DEFAULT_DURATION,
-        status: SessionStatus.WAITING_CONFIRMATION,
-      });
-    }
     } catch (e) {
       console.error("ensureScheduleSessions error:", e);
+    } finally {
+      ensuringDays.current.delete(dayKey);
     }
   }
 
-  useEffect(() => {
-    if (loading) return;
-    if (selectedDate.getMonth() !== currentMonth.getMonth()) return;
-    ensureScheduleSessions();
-  }, [selectedDate]);
+  const activeSessions = sessions.filter((s) => s.status !== SessionStatus.CANCELLED);
+  const monthSessionDates = activeSessions.map((s) => toDateKey(new Date(s.date)));
+  const { from: monthStart, to: nextMonthStart } = getMonthRange(currentMonth);
+  const holidays = getHolidaysForRange(monthStart, new Date(nextMonthStart.getTime() - 1));
 
-  const monthSessionDates = sessions
-    .map((s) => {
-      try { return new Date(s.date).toISOString().split("T")[0]; } catch { return null; }
-    })
-    .filter(Boolean) as string[];
-  const holidays = getHolidaysForRange(
-    new Date(currentMonth.getFullYear(), currentMonth.getMonth(), 1),
-    new Date(currentMonth.getFullYear(), currentMonth.getMonth() + 1, 0)
-  );
-
-  const selectedDateSessions = sessions.filter((s) => {
-    try {
-      const d = new Date(s.date);
-      return d.toDateString() === selectedDate.toDateString();
-    } catch { return false; }
-  });
+  const selectedDateSessions = activeSessions.filter((s) => isSameDay(new Date(s.date), selectedDate));
 
   async function createSession(input: { patientId: string; date: Date; duration: number; notes?: string }) {
     await schedule({
@@ -179,7 +181,7 @@ export default function Calendar() {
               holiday={selectedHoliday?.name ?? null}
               onAddPatient={addPatient}
               onNewSession={() => setShowSessionModal(true)}
-              onRemovePatient={(s) => remove(s.id)}
+              onRemovePatient={(s) => setStatus(s.id, SessionStatus.CANCELLED)}
               onToggleStatus={(s, status) => setStatus(s.id, status)}
             />
           </ScrollView>
