@@ -8,10 +8,12 @@
     "scheme": "consientemente",
     "userInterfaceStyle": "light",
     "splash": {
-      "backgroundColor": "#4A90D9"
+      "backgroundColor": "#B4704A"
     },
     "web": {
       "bundler": "metro",
+      "themeColor": "#B4704A",
+      "backgroundColor": "#FAF6F0",
       "output": "single",
       "favicon": "./assets/favicon.png"
     },
