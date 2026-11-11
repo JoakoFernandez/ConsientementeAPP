@@ -58,36 +58,73 @@ There is no lint config and no app-level test suite; type-check the app with
 - **Date ranges are half-open**: `from <= date < to`. Use `getDayRange`, `getWeekRange`,
   `getMonthRange` from `packages/app/src/utils/date.ts`; `to` is the start of the next period.
   Never pass "last day at 00:00" as an end bound.
-- **Day keys are local time**: use `toDateKey(date)`. Never use `toISOString().split("T")[0]` —
-  it is UTC and shifts evening events (Paraguay is UTC-3) to the next day.
+- **Day keys are local time**: use `toDateKey` / `fromDateKey` / `eachDateKey` (core,
+  `domain/services/dateKey.ts`, re-exported by `utils/date.ts`). Never use
+  `toISOString().split("T")[0]` — it is UTC and shifts evening events (Paraguay is UTC-3) to the
+  next day. Day-only values (birth dates, vacation ranges) are stored as `"YYYY-MM-DD"` strings.
 - **Amounts typed by users** go through `parseAmount()` in `utils/formatters.ts` (handles
   `150.000` Gs. and `1,250.50` $). Never `parseFloat` user input.
 - **Strings**: every user-visible string uses `t("section.key")`; add the key to
   `src/i18n/es.ts`, `en.ts` and `it.ts` (keep the three in sync). Spanish uses voseo.
 - **Styling**: colors/radii/shadows only from `src/theme.ts`.
-- **Alerts/confirmations**: `showAlert` / `confirmAction` from `src/utils/alert.ts` (works on web).
+- **Alerts/confirmations**: `showAlert` / `confirmAction` / `askConfirm` (promise) from
+  `src/utils/alert.ts` (they work on web).
 - **Shared stores**: `usePaymentStore` and `useSessionStore` hold a single list reused by several
   screens, and drawer screens stay mounted. Any screen reading them must reload in
   `useFocusEffect` (see `payments/index.tsx`, `calendar.tsx`, `patients/[id].tsx`).
-- **Calendar**: regular-schedule sessions are created lazily when a day is selected
-  (`ensureScheduleSessions` in `app/(drawer)/calendar.tsx`). Removing a patient from a day sets the
-  session to `CANCELLED` (never delete) so it is not re-created; cancelled sessions are hidden in
-  the day plan.
+- **Holidays** are computed, not stored: `getParaguayHolidays(year)` in
+  `packages/core/src/domain/services/paraguayHolidays.ts` implements Ley 7544/2025 (only national
+  holidays; no Carnival). Decree moves/extras go in `DECREES[year]` — **update it every year** when
+  the Executive publishes them. The app layer (`utils/holidays.ts`) adds i18n names and applies the
+  professional's `CalendarException`s (`EXTRA_HOLIDAY` adds a day, `WORKING_DAY` cancels a holiday).
+  Use `getHoliday(date)` for the effective holiday, `getNationalHoliday` for the built-in one.
+- **Calendar / regular patients**: regular-schedule sessions are created lazily when a day is
+  selected (`ensureScheduleSessions` in `app/(drawer)/calendar.tsx`) and **always** created: on a
+  holiday or vacation day they are created as `CANCELLED` with `cancelReason` `HOLIDAY` / `VACATION`.
+  Never delete sessions to "remove" them: set `CANCELLED` + reason so they are not re-created.
+  - `REMOVED` (or legacy `null`): hidden in the day plan.
+  - `HOLIDAY` / `VACATION`: shown greyed with "Reactivar"; reactivating clears the reason.
+- **Vacations** (`utils/dayOff.ts`): never save a vacation over active sessions. `findConflicts`
+  includes regular slots not yet created; the user must cancel them explicitly
+  (`cancelConflicts(..., VACATION)`). Removing a vacation/extra holiday reactivates the sessions
+  cancelled for that reason (`removeDayOff`). Modals must be rendered outside the calendar's
+  `loading` branch or a month reload resets them.
+- **Attendance**: use `markAttendance` (core `MarkSessionAttendance`), not `setStatus`, for
+  COMPLETED / NO_SHOW — it creates/removes the per-session PENDING charge (`Payment.sessionId`).
+  Balances come from `GetPatientBalance` (overdue = pending older than 30 days).
+- **Birthdays/age**: when `Patient.birthDate` is set, age and minor/adult are derived in core
+  (`ageOn`, `ageCategoryFor`); display with `displayAge()` from `utils/birthdays.ts`.
+- **Phones**: free text in `Patient.phone`; always go through `toWhatsAppNumber()` (core) before
+  building links (`utils/reminders.ts`).
+- **Backups**: format `consientemente-backup` v1 = all rows of `BACKUP_TABLES` (core
+  `domain/ports/BackupPort.ts`), validated by `validateBackupData`, then encrypted by
+  `utils/crypto.ts` (PBKDF2-SHA256 310k → AES-256-GCM, header as additional data). A new stored
+  table must be added to `BACKUP_TABLES` and to the backup adapter. Never log or store the password.
 - Commits follow Conventional Commits (`feat(scope): …`, `fix(scope): …`).
+
+## Testing
+
+- Core: `npm test -w packages/core` (Vitest, ~100 tests). Every new rule in core gets a test.
+- App: no unit tests; type-check with `npx tsc --noEmit -p packages/app`, then verify in the
+  browser with `npm run app:web`. Seed data by writing the `consientemente_*` localStorage keys.
 
 ## Known issues (not yet fixed)
 
+- Live data in localStorage is **not encrypted** (only backups are). Planned: app lock + encrypted
+  storage (see README roadmap).
 - Sync is a stub: nothing writes `sync_queue`; on web "Sync now" only sets a timestamp.
-- Prisma schema lags core: `SessionStatus` lacks `WAITING_CONFIRMATION`/`CONFIRMED`, no
-  `ClinicProfile` model, `PaymentController` ignores `invoiceStatus`.
+- Prisma schema lags core: missing `WAITING_CONFIRMATION`/`CONFIRMED`/`NO_SHOW`, `cancelReason`,
+  `birthDate`, `phone`, `Payment.sessionId`, calendar exceptions and `ClinicProfile`;
+  `PaymentController` ignores `invoiceStatus`.
+- Backups are web-only (`createBackupPort()` returns null on native).
 - Desktop: `desktop/` is outside the workspaces, `npm run desktop:dev` targets a missing script,
   and Electron loads `app/web-build` while Expo exports to `dist`.
 - Language choice is not persisted and only re-renders the Settings screen (drawer labels keep the
-  old language until reload). Currency is persisted via `localStorage` only (web).
+  old language until reload). Currency/birthday/backup settings are persisted via `localStorage`
+  only (web).
 - Sessions are sorted ASC in sqlite and DESC in localStorage.
-- Some strings are hard-coded (calendar weekday header, "años"/"a las" in patient detail,
-  `getFrequencyLabel`).
+- `getFrequencyLabel` is a hard-coded bilingual string; some placeholders are Spanish only.
 - CSV export ignores the selected report period and lists patient IDs instead of names.
-- No UI to deactivate a patient; patient detail shows only the last 10 payments.
+- No UI to deactivate a patient.
 - `cdp-test.js` / `cdp_test.ps1` at the root are ad-hoc browser smoke scripts (they assume Docker
   paths and a Chrome on port 9222); `puppeteer-core` is listed in the app's runtime deps only for them.

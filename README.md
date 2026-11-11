@@ -2,16 +2,21 @@
 
 ## Features
 
-- **Dashboard:** today's sessions, pending payments, collected today, and quick actions
-- **Calendar (day plan):** each day is a button; selecting a day shows the **patients of the day** — regular-schedule patients for that weekday (created automatically the first time the day is opened) plus any added ones. Removing a patient from a day cancels that session, so it is not re-added. Each patient on a day has two confirmation statuses: **waiting for confirmation** / **confirmed**. You can add any patient to any day, remove them, and toggle their status. A **"+ New Session"** button on the selected day opens a form to schedule a session (patient, date, time, duration, notes) for any date
-- **Holidays:** the calendar marks public holidays (Paraguay, including moveable ones via Easter computation) and warns before adding a patient on a holiday; weekends are also shown
-- **Patients:** register, search, view and edit patient records (DNI, age category, **multiple regular schedules** — weekday + time, payment plan, and **multiple bank accounts** with bank name, alias, and account number). From a patient's detail screen you can schedule a new session for that patient (date, time, duration) which then shows on the calendar, and browse the patient's full session history filtered as **all / upcoming / past** with status labels
+- **Dashboard:** today's sessions, pending payments, collected today, **birthdays of the week**, a reminder to make a backup, and quick actions
+- **Calendar (day plan):** each day is a button; selecting a day shows the **patients of the day** — regular-schedule patients for that weekday (created automatically the first time the day is opened) plus any added ones. Removing a patient from a day cancels that session, so it is not re-added. Upcoming sessions have two confirmation statuses: **waiting for confirmation** / **confirmed**; once a session has started it records **attendance: attended / no-show**. You can add any patient to any day, remove them, and toggle their status. A **"+ New Session"** button on the selected day opens a form to schedule a session (patient, date, time, duration, notes) for any date
+- **Paraguayan national holidays** per **Ley N° 7544/2025**: 1 Jan, 1 Mar, Holy Thursday/Good Friday, 1 May, **14 and 15 May**, 12 Jun, 20 Jun, 15 Aug, 29 Sep, 8 Dec, 25 Dec (no Carnival — it is not a national holiday). Known decree moves and extras are built in (2026: Héroes → 2 Mar, Constitución → 22 Jun, Boquerón → 28 Sep, extra 30 Jun). The professional can **mark an extra holiday** (future decrees) or **mark a holiday as a working day**. Regular patients are always added to their slot; on a holiday they appear as **"Cancelada por feriado"** with a *Reactivar* button
+- **Vacations:** mark a vacation period from the calendar. It cannot be saved while active sessions (including regular slots not created yet) exist in the period: they are listed and must be cancelled explicitly first (they stay in the history as *"Cancelada por vacaciones"*). Removing the vacation reactivates them. Vacation days are shaded in the calendar; Settings lists vacations and custom holidays
+- **Birthdays:** optional date of birth per patient (age and minor/adult are calculated from it), a marker and list in the calendar, a dashboard card for the next 7 days, and a Settings toggle to hide them
+- **Patients:** register, search, view and edit patient records (DNI, phone/WhatsApp, date of birth, age category, **multiple regular schedules** — weekday + time, payment plan, and **multiple bank accounts** with bank name, alias, and account number). From a patient's detail screen you can schedule a new session for that patient (date, time, duration) which then shows on the calendar, and browse the patient's full session history filtered as **all / upcoming / past** with status labels, and see the **account statement** (charged / paid / owed / overdue after 30 days) with the full payment history
+- **Attendance & charges:** marking a session as *attended* creates a pending charge for per-session patients (once per session); *no-show* removes it if unpaid
 - **Payments:** register payments as **paid** or **pending** (with invoice issued/pending), filter by today/week/month, mark pending as paid. Amounts accept thousands separators (`150.000`)
+- **WhatsApp reminders:** a *WhatsApp* button on upcoming sessions opens WhatsApp with a ready-to-send confirmation message (Paraguayan numbers like `0981 123 456` are converted to `595981123456`)
+- **Encrypted backup / restore** (web): export all data to a file encrypted with a password (PBKDF2-SHA256 + AES-256-GCM) and restore it on any browser. Without the password the file is unreadable — and cannot be recovered
 - **Reports:** weekly/monthly summaries with CSV export (the export currently contains all payments)
-- **Settings:** language (`Español (PY)` / `English` / `Italiano`), currency (Guaraníes Gs. / Dólares $), practice data editor, sync button (sync is not implemented yet — see [Project status](#project-status--known-limitations))
+- **Settings:** language (`Español (PY)` / `English` / `Italiano`), currency (Guaraníes Gs. / Dólares $), practice data editor, backup, vacations and custom holidays, birthday visibility, sync button (sync is not implemented yet — see [Project status](#project-status--known-limitations))
 - **Help:** built-in FAQ screen (translated per language)
 - **First-run setup:** on first open the app asks for the practice name and professional's name before showing the dashboard
-- **Strict validation:** DNI and account numbers accept digits only, age must be 0–120, amounts must be numeric, and schedule times must follow `HH:MM` (e.g. `09:30`)
+- **Strict validation:** DNI and account numbers accept digits only, age must be 0–120, date of birth cannot be in the future, phones must be valid, amounts must be numeric, and schedule times must follow `HH:MM` (e.g. `09:30`)
 - **Dashboard counters** refresh every time the dashboard is opened
 - **Navigation:** the dashboard offers action buttons to jump to any section (patients, calendar, payments, reports)
 - **Theme:** warm pastel executive palette (`src/theme.ts`), aimed at non-technical users
@@ -88,34 +93,41 @@ on native). Dates are stored as ISO strings.
 ```
 PATIENTS                       SESSIONS                         PAYMENTS
 ────────                       ────────                         ────────
-id PK                ◆───┬──── id PK                  ┌──────── id PK
-dni (digits)             └──── patientId FK            │         patientId FK ──► PATIENTS
-name                           date (date + time)      │         amount
-ageCategory (MINOR|ADULT)      duration (min)          │         date
-age                            notes                   │         frequency (PER_SESSION|WEEKLY|MONTHLY)
-parentsNames                   status                  │         status (PAID|PENDING|OVERDUE)
-regularSchedules (JSON:          WAITING_CONFIRMATION  │         invoiceStatus (ISSUED|PENDING)
-  [{weekDay, time}])             CONFIRMED             │         notes
-bankAccounts (JSON:              SCHEDULED             │         periodStart / periodEnd (nullable)
-  [{bankName, alias,             COMPLETED             │         paidAt (nullable)
-    accountNumber}])             CANCELLED             │         createdAt / updatedAt
-paymentFrequency               createdAt / updatedAt   │
-paymentAmount                                          │
-notes                                                  │
-isActive (soft delete)  ◆──────────────────────────────┘
+id PK                ◆───┬──── id PK  ◆─────────────┐  ┌──── id PK
+dni (digits)             └──── patientId FK          │  │     patientId FK ──► PATIENTS
+name                           date (date + time)    └──┼──── sessionId FK (nullable; charge
+phone (WhatsApp)               duration (min)           │       created on attendance)
+birthDate (YYYY-MM-DD|null)    notes                    │     amount
+ageCategory (MINOR|ADULT)      status                   │     date
+age                              WAITING_CONFIRMATION   │     frequency (PER_SESSION|WEEKLY|MONTHLY)
+parentsNames                     CONFIRMED              │     status (PAID|PENDING|OVERDUE)
+regularSchedules (JSON:          SCHEDULED              │     invoiceStatus (ISSUED|PENDING)
+  [{weekDay, time}])             COMPLETED (attended)   │     notes
+bankAccounts (JSON:              NO_SHOW                │     periodStart / periodEnd (nullable)
+  [{bankName, alias,             CANCELLED              │     paidAt (nullable)
+    accountNumber}])           cancelReason (REMOVED|   │     createdAt / updatedAt
+paymentFrequency                 HOLIDAY|VACATION|null) │
+paymentAmount                  createdAt / updatedAt    │
+notes                                                   │
+isActive (soft delete)  ◆───────────────────────────────┘
 createdAt / updatedAt
 
-CLINIC_PROFILE (single row)          SYNC_QUEUE (sqlite only, reserved for future sync)
-──────────────                       ──────────
-id PK                                id PK, entityType, entityId,
-clinicName                           operation (CREATE|UPDATE|DELETE),
-psychologistName                     payload (JSON), timestamp, synced
-createdAt / updatedAt
+CLINIC_PROFILE (single row)   CALENDAR_EXCEPTIONS               SYNC_QUEUE (sqlite only, reserved)
+──────────────                ───────────────────               ──────────
+id PK                         id PK                             id PK, entityType, entityId,
+clinicName                    kind (VACATION|EXTRA_HOLIDAY|     operation (CREATE|UPDATE|DELETE),
+psychologistName                    WORKING_DAY)                payload (JSON), timestamp, synced
+createdAt / updatedAt         startDate / endDate (YYYY-MM-DD,
+                                inclusive)
+                              note, createdAt / updatedAt
 ```
 
 Relationships:
 - `patients` 1 : N `sessions` (FK `patientId`)
 - `patients` 1 : N `payments` (FK `patientId`)
+- `sessions` 1 : 0..1 `payments` (FK `sessionId`, charges created on attendance)
+- national holidays are not stored: they are computed by `getParaguayHolidays(year)` in core
+  and adjusted by `calendar_exceptions`
 - legacy single-value columns `bankAccount`, `regularWeekDay`, `regularTime` are still read for
   old installs and converted to the JSON lists
 
@@ -126,18 +138,45 @@ Relationships:
 ## Project status / known limitations
 
 Working: first-run setup, patients CRUD (no deactivate button yet), day-plan calendar with
-holidays, session scheduling, payments with invoice status, weekly/monthly reports, three languages.
+Paraguayan holidays, vacations and birthdays, session scheduling, attendance with automatic
+charges, account statement, payments with invoice status, WhatsApp reminders, encrypted backups
+(web), weekly/monthly reports, three languages.
 
 Not working or incomplete:
+- **Data is stored unencrypted in the browser** (localStorage). Backups are encrypted, the live data
+  is not — anyone with access to the computer's browser profile can read it. See the roadmap.
 - **Sync** is a stub — nothing is queued and "Sync now" does not contact the API.
-- **API/Prisma** schema is out of date (missing session statuses `WAITING_CONFIRMATION`/`CONFIRMED`,
-  no clinic profile, invoice status ignored on create).
+- **API/Prisma** schema is out of date (missing session statuses, cancel reasons, birth date, phone,
+  calendar exceptions, clinic profile).
+- **Backup on native** (Android/iOS) is not available yet.
 - **Desktop (Electron)** build is not wired into the workspaces and points at the wrong web-build folder.
-- **Language** is not persisted; **currency** is persisted only on web.
-- **Overdue** payments are never computed automatically.
+- **Language** is not persisted; **currency** and settings are persisted only on web.
+- Holiday **decrees** for years after 2026 must be added to `DECREES` in
+  `packages/core/src/domain/services/paraguayHolidays.ts` (or entered in the app as extra holiday /
+  working day).
 - CSV export ignores the selected period and shows patient IDs.
 
 See [`AGENTS.md`](AGENTS.md) for contributor conventions and the full list.
+
+## Roadmap (suggested next improvements)
+
+Ordered by value for running a practice:
+
+1. **App lock + encrypted local data** — PIN/password on open and auto-lock; encrypt the stored
+   records with a key derived from it. Health data is sensitive; today it is plain in the browser.
+2. **Payment method** (cash / bank transfer) and receipts per payment.
+3. **Clinical progress notes per session** (confidential, behind the app lock), with templates.
+4. **Electronic invoicing (SET — SIFEN / e-Kuatia)**: store timbrado/RUC data and link invoices to
+   payments; the current "invoice issued / pending" flag is a first step.
+5. **Reminders 2.0**: editable message templates and "send reminders for tomorrow" in one place.
+6. **Week / agenda view** with drag-and-drop rescheduling and time-slot conflict warnings.
+7. **Session types and fees** (individual, couple, family, online with video link), and a
+   **no-show fee policy**.
+8. **Financial reports**: monthly income, income per patient, debtors list, IVA/IRP summary for SET.
+9. **Informed consent and intake forms** per patient (signed PDF stored with the record).
+10. **Real cloud sync** (finish the API) so data is shared between phone and computer, then
+    multi-professional practices.
+11. Native backups, persisted language, patient deactivation button, CSV with names and period.
 
 ## Docker (no Node.js required)
 
