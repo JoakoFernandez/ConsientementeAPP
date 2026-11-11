@@ -28,6 +28,7 @@ async function migrateDatabase(database: SQLite.SQLiteDatabase): Promise<void> {
   await ensureColumn(database, "patients", "regularWeekDay", "TEXT");
   await ensureColumn(database, "patients", "regularTime", "TEXT");
   await ensureColumn(database, "payments", "invoiceStatus", "TEXT DEFAULT 'PENDING'");
+  await ensureColumn(database, "sessions", "cancelReason", "TEXT");
 }
 
 async function initializeDatabase(database: SQLite.SQLiteDatabase): Promise<void> {
@@ -59,6 +60,7 @@ async function initializeDatabase(database: SQLite.SQLiteDatabase): Promise<void
       duration INTEGER NOT NULL,
       notes TEXT DEFAULT '',
       status TEXT DEFAULT 'SCHEDULED',
+      cancelReason TEXT,
       createdAt TEXT NOT NULL,
       updatedAt TEXT NOT NULL,
       FOREIGN KEY (patientId) REFERENCES patients(id)
@@ -89,6 +91,16 @@ async function initializeDatabase(database: SQLite.SQLiteDatabase): Promise<void
       payload TEXT NOT NULL,
       timestamp TEXT NOT NULL,
       synced INTEGER DEFAULT 0
+    );
+
+    CREATE TABLE IF NOT EXISTS calendar_exceptions (
+      id TEXT PRIMARY KEY,
+      kind TEXT NOT NULL,
+      startDate TEXT NOT NULL,
+      endDate TEXT NOT NULL,
+      note TEXT DEFAULT '',
+      createdAt TEXT NOT NULL,
+      updatedAt TEXT NOT NULL
     );
 
     CREATE TABLE IF NOT EXISTS clinic_profile (

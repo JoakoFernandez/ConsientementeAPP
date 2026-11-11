@@ -1,27 +1,39 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { View, Text, TouchableOpacity, StyleSheet, ScrollView, ActivityIndicator } from "react-native";
 import { useFocusEffect } from "expo-router";
-import { SessionStatus, Patient } from "@consientemente/core";
+import { SessionStatus, Patient, Session, CancelReason, CalendarExceptionKind, eachDateKey, fromDateKey } from "@consientemente/core";
 import { useCalendarStore } from "../../src/stores/calendarStore";
 import { useSessionStore } from "../../src/stores/sessionStore";
 import { usePatientStore } from "../../src/stores/patientStore";
 import { CalendarGrid } from "../../src/components/CalendarGrid";
-import { DateDetailPanel } from "../../src/components/DateDetailPanel";
+import { DateDetailPanel, DayAction } from "../../src/components/DateDetailPanel";
+import { TimeOffModal, TimeOffMode } from "../../src/components/TimeOffModal";
+import { useCalendarExceptionStore } from "../../src/stores/calendarExceptionStore";
 import { SessionFormModal } from "../../src/components/SessionFormModal";
 import { t } from "../../src/i18n";
-import { confirmAction } from "../../src/utils/alert";
-import { getMonthNames, getMonthRange, isSameDay, toDateKey } from "../../src/utils/date";
-import { getHolidaysForRange, getHoliday, getWeekDay } from "../../src/utils/holidays";
+import { askConfirm, showAlert } from "../../src/utils/alert";
+import { formatDate, getMonthNames, getMonthRange, isSameDay, toDateKey } from "../../src/utils/date";
+import {
+  getHolidaysForRange,
+  getHoliday,
+  getNationalHoliday,
+  getVacation,
+  getWorkingDayOverride,
+  getExtraHoliday,
+} from "../../src/utils/holidays";
+import { regularSlotsOn, slotDate, slotKey, DEFAULT_SESSION_DURATION } from "../../src/utils/schedule";
+import { markWorkingDay, removeDayOff } from "../../src/utils/dayOff";
 import { colors, radius } from "../../src/theme";
-
-const DEFAULT_DURATION = 50;
 
 export default function Calendar() {
   const { selectedDate, currentMonth, setSelectedDate, setCurrentMonth, goToPrevMonth, goToNextMonth, goToToday } = useCalendarStore();
   const { sessions, loadByRange: loadSessions, schedule, setStatus } = useSessionStore();
   const { patients, load: loadPatients } = usePatientStore();
+  // Subscribing to `exceptions` re-renders the calendar when vacations/holiday changes are edited.
+  const { exceptions, load: loadExceptions } = useCalendarExceptionStore();
   const [loading, setLoading] = useState(true);
   const [showSessionModal, setShowSessionModal] = useState(false);
+  const [timeOffMode, setTimeOffMode] = useState<TimeOffMode | null>(null);
   // Month whose sessions are currently in the store; auto-scheduling only runs against it.
   const loadedMonthKey = useRef<string | null>(null);
   // Days currently being auto-scheduled, to avoid concurrent runs creating duplicates.
@@ -47,7 +59,7 @@ export default function Calendar() {
     setLoading(true);
     loadedMonthKey.current = null;
     const { from, to } = getMonthRange(currentMonth);
-    await Promise.all([loadPatients(), loadSessions(from, to)]);
+    await Promise.all([loadPatients(), loadSessions(from, to), loadExceptions()]);
     loadedMonthKey.current = toDateKey(from);
     await ensureScheduleSessions(useCalendarStore.getState().selectedDate);
     setLoading(false);
@@ -57,41 +69,28 @@ export default function Calendar() {
 
   // Materialises the regular-schedule sessions of a day. Reads fresh store state (not render
   // closures) and treats CANCELLED sessions as existing, so removed patients are not re-added.
+  // Regular patients are always added; on a holiday or vacation day they are created already
+  // cancelled with that reason, so the professional sees who was affected.
   async function ensureScheduleSessions(date: Date) {
     const dayKey = toDateKey(date);
     const monthKey = toDateKey(new Date(date.getFullYear(), date.getMonth(), 1));
-    if (loadedMonthKey.current !== monthKey || getHoliday(date) || ensuringDays.current.has(dayKey)) return;
+    if (loadedMonthKey.current !== monthKey || ensuringDays.current.has(dayKey)) return;
     ensuringDays.current.add(dayKey);
     try {
-      const dayWeekDay = getWeekDay(date);
+      const cancelReason = getHoliday(date) ? CancelReason.HOLIDAY : getVacation(date) ? CancelReason.VACATION : undefined;
       const daySessions = useSessionStore.getState().sessions.filter((s) => isSameDay(new Date(s.date), date));
-      const existingKeys = new Set(
-        daySessions.map((s) => {
-          const d = new Date(s.date);
-          const hh = String(d.getHours()).padStart(2, "0");
-          const mm = String(d.getMinutes()).padStart(2, "0");
-          return `${s.patientId}|${hh}:${mm}`;
-        })
-      );
-      for (const p of usePatientStore.getState().patients) {
-        if (!p.isActive) continue;
-        for (const sc of p.regularSchedules) {
-          if (sc.weekDay !== dayWeekDay) continue;
-          const sessionDate = new Date(date);
-          const [h, m] = sc.time.split(":").map((n) => parseInt(n, 10));
-          sessionDate.setHours(h || 9, m || 0, 0, 0);
-          const hh = String(sessionDate.getHours()).padStart(2, "0");
-          const mm = String(sessionDate.getMinutes()).padStart(2, "0");
-          const key = `${p.id}|${hh}:${mm}`;
-          if (existingKeys.has(key)) continue;
-          existingKeys.add(key);
-          await schedule({
-            patientId: p.id,
-            date: sessionDate,
-            duration: DEFAULT_DURATION,
-            status: SessionStatus.WAITING_CONFIRMATION,
-          });
-        }
+      const existingKeys = new Set(daySessions.map((s) => slotKey(s.patientId, new Date(s.date))));
+      for (const slot of regularSlotsOn(date, usePatientStore.getState().patients)) {
+        const key = slotKey(slot.patient.id, slot.date);
+        if (existingKeys.has(key)) continue;
+        existingKeys.add(key);
+        await schedule({
+          patientId: slot.patient.id,
+          date: slot.date,
+          duration: DEFAULT_SESSION_DURATION,
+          status: cancelReason ? SessionStatus.CANCELLED : SessionStatus.WAITING_CONFIRMATION,
+          cancelReason,
+        });
       }
     } catch (e) {
       console.error("ensureScheduleSessions error:", e);
@@ -104,10 +103,94 @@ export default function Calendar() {
   const monthSessionDates = activeSessions.map((s) => toDateKey(new Date(s.date)));
   const { from: monthStart, to: nextMonthStart } = getMonthRange(currentMonth);
   const holidays = getHolidaysForRange(monthStart, new Date(nextMonthStart.getTime() - 1));
+  const vacationDays = new Set(
+    exceptions
+      .filter((e) => e.kind === CalendarExceptionKind.VACATION)
+      .flatMap((e) => eachDateKey(e.startDate, e.endDate))
+  );
 
-  const selectedDateSessions = activeSessions.filter((s) => isSameDay(new Date(s.date), selectedDate));
+  // Day plan: active sessions plus those cancelled by a holiday/vacation; removed ones stay hidden.
+  const isShownInDayPlan = (s: Session) =>
+    s.status !== SessionStatus.CANCELLED ||
+    s.cancelReason === CancelReason.HOLIDAY ||
+    s.cancelReason === CancelReason.VACATION;
+  const selectedDateSessions = sessions
+    .filter((s) => isSameDay(new Date(s.date), selectedDate) && isShownInDayPlan(s))
+    .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
+
+  const selectedVacation = getVacation(selectedDate);
+  const nationalHoliday = getNationalHoliday(selectedDate);
+  const workingDayOverride = getWorkingDayOverride(selectedDate);
+  const extraHoliday = getExtraHoliday(selectedDate);
+
+  /** Warns before booking on a holiday or vacation day. Resolves false if the user backs out. */
+  function confirmBookingOn(date: Date): Promise<boolean> {
+    const holiday = getHoliday(date);
+    if (holiday) {
+      return askConfirm(
+        t("calendar.holiday"),
+        t("calendar.holidayWarning", { name: holiday.name }),
+        t("calendar.confirmHolidayAdd"),
+        t("calendar.cancelHolidayAdd")
+      );
+    }
+    if (getVacation(date)) {
+      return askConfirm(t("dayOff.vacation"), t("dayOff.vacationWarning"), t("calendar.confirmHolidayAdd"), t("calendar.cancelHolidayAdd"));
+    }
+    return Promise.resolve(true);
+  }
+
+  async function runDayChange(title: string, message: string, change: () => Promise<void>) {
+    if (!(await askConfirm(title, message, t("common.confirm"), t("common.cancel")))) return;
+    try {
+      await change();
+      await loadMonthData();
+    } catch (e: any) {
+      showAlert(t("common.error"), e?.message || String(e));
+    }
+  }
+
+  const dayActions: DayAction[] = [];
+  if (selectedVacation) {
+    dayActions.push({
+      label: t("dayOff.removeVacation"),
+      tone: "danger",
+      onPress: () =>
+        runDayChange(
+          t("dayOff.removeVacation"),
+          t("dayOff.removeVacationConfirm", {
+            from: formatDate(fromDateKey(selectedVacation.startDate)!),
+            to: formatDate(fromDateKey(selectedVacation.endDate)!),
+          }),
+          () => removeDayOff(selectedVacation)
+        ),
+    });
+  } else {
+    dayActions.push({ label: t("dayOff.vacation"), onPress: () => setTimeOffMode("vacation") });
+  }
+  if (extraHoliday) {
+    dayActions.push({
+      label: t("dayOff.removeExtraHoliday"),
+      tone: "danger",
+      onPress: () => runDayChange(t("dayOff.removeExtraHoliday"), t("dayOff.removeExtraHolidayConfirm"), () => removeDayOff(extraHoliday)),
+    });
+  } else if (nationalHoliday && !workingDayOverride) {
+    dayActions.push({
+      label: t("dayOff.markWorkingDay"),
+      onPress: () =>
+        runDayChange(t("dayOff.markWorkingDay"), t("dayOff.markWorkingDayConfirm"), () => markWorkingDay(toDateKey(selectedDate))),
+    });
+  } else if (workingDayOverride) {
+    dayActions.push({
+      label: t("dayOff.unmarkWorkingDay"),
+      onPress: () => runDayChange(t("dayOff.unmarkWorkingDay"), t("dayOff.unmarkWorkingDayConfirm"), () => removeDayOff(workingDayOverride)),
+    });
+  } else {
+    dayActions.push({ label: t("dayOff.markHoliday"), onPress: () => setTimeOffMode("holiday") });
+  }
 
   async function createSession(input: { patientId: string; date: Date; duration: number; notes?: string }) {
+    if (!(await confirmBookingOn(input.date))) return;
     await schedule({
       patientId: input.patientId,
       date: input.date,
@@ -118,30 +201,13 @@ export default function Calendar() {
   }
 
   async function addPatient(patient: Patient, time?: string) {
-    const confirm = (confirmed: boolean) => {
-      const date = new Date(selectedDate);
-      const t = time ?? patient.regularSchedules?.[0]?.time ?? `${date.getHours()}:${String(date.getMinutes()).padStart(2, "0")}`;
-      const [h, m] = t.split(":").map((n) => parseInt(n, 10));
-      date.setHours(h || 9, m || 0, 0, 0);
-      schedule({
-        patientId: patient.id,
-        date,
-        duration: DEFAULT_DURATION,
-        status: confirmed ? SessionStatus.CONFIRMED : SessionStatus.WAITING_CONFIRMATION,
-      });
-    };
-
-    if (selectedHoliday) {
-      confirmAction(
-        t("calendar.holiday"),
-        t("calendar.holidayWarning", { name: selectedHoliday.name }),
-        () => confirm(false),
-        t("calendar.confirmHolidayAdd"),
-        t("calendar.cancelHolidayAdd")
-      );
-    } else {
-      confirm(false);
-    }
+    if (!(await confirmBookingOn(selectedDate))) return;
+    await schedule({
+      patientId: patient.id,
+      date: slotDate(selectedDate, time ?? patient.regularSchedules?.[0]?.time ?? "09:00"),
+      duration: DEFAULT_SESSION_DURATION,
+      status: SessionStatus.WAITING_CONFIRMATION,
+    });
   }
 
   const monthNames = getMonthNames();
@@ -172,6 +238,7 @@ export default function Calendar() {
             onSelectDate={setSelectedDate}
             sessionDates={monthSessionDates}
             holidays={holidays}
+            vacationDays={vacationDays}
           />
           <ScrollView style={styles.detailScroll}>
             <DateDetailPanel
@@ -179,22 +246,39 @@ export default function Calendar() {
               sessions={selectedDateSessions}
               patients={patients}
               holiday={selectedHoliday?.name ?? null}
+              vacation={
+                selectedVacation
+                  ? `${t("dayOff.vacation")}: ${formatDate(fromDateKey(selectedVacation.startDate)!)} – ${formatDate(fromDateKey(selectedVacation.endDate)!)}${selectedVacation.note ? ` · ${selectedVacation.note}` : ""}`
+                  : null
+              }
+              workingDayNote={workingDayOverride && nationalHoliday ? t("dayOff.workingDayBadge", { name: nationalHoliday.name }) : null}
+              dayActions={dayActions}
               onAddPatient={addPatient}
               onNewSession={() => setShowSessionModal(true)}
-              onRemovePatient={(s) => setStatus(s.id, SessionStatus.CANCELLED)}
+              onRemovePatient={(s) => setStatus(s.id, SessionStatus.CANCELLED, CancelReason.REMOVED)}
               onToggleStatus={(s, status) => setStatus(s.id, status)}
+              onReactivate={(s) => setStatus(s.id, SessionStatus.WAITING_CONFIRMATION)}
             />
           </ScrollView>
-
-          <SessionFormModal
-            visible={showSessionModal}
-            patients={patients}
-            initialDate={selectedDate}
-            onClose={() => setShowSessionModal(false)}
-            onCreate={createSession}
-          />
         </>
       )}
+
+      {/* Outside the loading branch: reloading the month must not unmount (and reset) open modals. */}
+      <SessionFormModal
+        visible={showSessionModal}
+        patients={patients}
+        initialDate={selectedDate}
+        onClose={() => setShowSessionModal(false)}
+        onCreate={createSession}
+      />
+
+      <TimeOffModal
+        visible={timeOffMode !== null}
+        mode={timeOffMode ?? "vacation"}
+        initialDate={selectedDate}
+        onClose={() => setTimeOffMode(null)}
+        onSaved={loadMonthData}
+      />
     </View>
   );
 }

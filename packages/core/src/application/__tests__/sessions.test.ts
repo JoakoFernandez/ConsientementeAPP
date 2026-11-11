@@ -7,6 +7,7 @@ import { GetSessionsByDateRange } from "../sessions/GetSessionsByDateRange";
 import { Session } from "../../domain/entities/Session";
 import { SessionRepository } from "../../domain/ports/SessionRepository";
 import { SessionStatus } from "../../domain/value-objects/SessionStatus";
+import { CancelReason } from "../../domain/value-objects/CancelReason";
 
 function createMockRepo(): SessionRepository {
   const sessions = new Map<string, Session>();
@@ -151,6 +152,46 @@ describe("SetSessionStatus", () => {
     const setStatus = new SetSessionStatus(repo);
 
     await expect(setStatus.execute("nonexistent", SessionStatus.CONFIRMED)).rejects.toThrow("Session not found");
+  });
+});
+
+describe("cancel reasons", () => {
+  it("creates a regular slot already cancelled due to a holiday", async () => {
+    const repo = createMockRepo();
+    const session = await new ScheduleSession(repo).execute({
+      patientId: "p1",
+      date: new Date(2026, 4, 14, 10, 0),
+      duration: 50,
+      status: SessionStatus.CANCELLED,
+      cancelReason: CancelReason.HOLIDAY,
+    });
+    expect(session.status).toBe(SessionStatus.CANCELLED);
+    expect(session.cancelReason).toBe(CancelReason.HOLIDAY);
+  });
+
+  it("has no reason for active sessions and defaults cancellations to REMOVED", async () => {
+    const repo = createMockRepo();
+    const schedule = new ScheduleSession(repo);
+    const setStatus = new SetSessionStatus(repo);
+    const s = await schedule.execute({ patientId: "p1", date: new Date(), duration: 50 });
+    expect(s.cancelReason).toBeNull();
+
+    await setStatus.execute(s.id, SessionStatus.CANCELLED);
+    expect((await repo.findById(s.id))?.cancelReason).toBe(CancelReason.REMOVED);
+
+    await setStatus.execute(s.id, SessionStatus.CANCELLED, CancelReason.VACATION);
+    expect((await repo.findById(s.id))?.cancelReason).toBe(CancelReason.VACATION);
+  });
+
+  it("clears the reason when a cancelled session is reactivated", async () => {
+    const repo = createMockRepo();
+    const s = await new ScheduleSession(repo).execute({
+      patientId: "p1", date: new Date(), duration: 50, status: SessionStatus.CANCELLED, cancelReason: CancelReason.HOLIDAY,
+    });
+    await new SetSessionStatus(repo).execute(s.id, SessionStatus.WAITING_CONFIRMATION);
+    const after = await repo.findById(s.id);
+    expect(after?.status).toBe(SessionStatus.WAITING_CONFIRMATION);
+    expect(after?.cancelReason).toBeNull();
   });
 });
 

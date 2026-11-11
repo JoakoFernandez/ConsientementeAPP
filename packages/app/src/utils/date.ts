@@ -89,3 +89,20 @@ export function getMonthRange(date: Date): { from: Date; to: Date } {
   const to = new Date(date.getFullYear(), date.getMonth() + 1, 1);
   return { from, to };
 }
+
+/** "DD/MM/YYYY" as typed in the forms. */
+export function toDateText(date: Date): string {
+  const m = String(date.getMonth() + 1).padStart(2, "0");
+  const d = String(date.getDate()).padStart(2, "0");
+  return `${d}/${m}/${date.getFullYear()}`;
+}
+
+/** Parses "DD/MM/YYYY" into a local-midnight Date, or null if it is not a real date. */
+export function parseDateText(text: string): Date | null {
+  const m = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(text.trim());
+  if (!m) return null;
+  const [d, mo, y] = [Number(m[1]), Number(m[2]), Number(m[3])];
+  const date = new Date(y, mo - 1, d);
+  if (date.getFullYear() !== y || date.getMonth() !== mo - 1 || date.getDate() !== d) return null;
+  return date;
+}

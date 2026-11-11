@@ -1,5 +1,5 @@
 import { create } from "zustand";
-import { Session } from "@consientemente/core";
+import { Session, SessionStatus, CancelReason } from "@consientemente/core";
 import {
   ScheduleSession,
   CompleteSession,
@@ -25,7 +25,7 @@ interface SessionState {
   schedule: (input: Parameters<typeof scheduleUseCase.execute>[0]) => Promise<Session>;
   complete: (id: string) => Promise<void>;
   cancel: (id: string) => Promise<void>;
-  setStatus: (id: string, status: string) => Promise<void>;
+  setStatus: (id: string, status: SessionStatus, cancelReason?: CancelReason) => Promise<void>;
   remove: (id: string) => Promise<void>;
 }
 
@@ -64,11 +64,11 @@ export const useSessionStore = create<SessionState>((set) => ({
       sessions: state.sessions.map((s) => (s.id === id ? { ...s, status: "CANCELLED" as any, updatedAt: new Date() } : s)),
     }));
   },
-  setStatus: async (id: string, status: string) => {
-    await setStatusUseCase.execute(id, status as any);
-    set((state) => ({
-      sessions: state.sessions.map((s) => (s.id === id ? { ...s, status: status as any, updatedAt: new Date() } : s)),
-    }));
+  setStatus: async (id, status, cancelReason) => {
+    await setStatusUseCase.execute(id, status, cancelReason);
+    const updated = await repo.findById(id);
+    if (!updated) return;
+    set((state) => ({ sessions: state.sessions.map((s) => (s.id === id ? updated : s)) }));
   },
   remove: async (id: string) => {
     await repo.delete(id);

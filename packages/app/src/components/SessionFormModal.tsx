@@ -4,6 +4,7 @@ import { Patient } from "@consientemente/core";
 import { t } from "../i18n";
 import { showAlert } from "../utils/alert";
 import { colors, radius, cardShadow } from "../theme";
+import { toDateText, parseDateText } from "../utils/date";
 
 export interface SessionFormInput {
   patientId: string;
@@ -22,12 +23,6 @@ interface SessionFormModalProps {
 }
 
 const TIME_RE = /^([01]?\d|2[0-3]):([0-5]\d)$/;
-
-function toDateText(date: Date): string {
-  const m = String(date.getMonth() + 1).padStart(2, "0");
-  const d = String(date.getDate()).padStart(2, "0");
-  return `${d}/${m}/${date.getFullYear()}`;
-}
 
 function addDays(date: Date, days: number): string {
   const d = new Date(date);
@@ -80,19 +75,9 @@ export function SessionFormModal({
       showAlert(t("common.error"), t("session.needPatient"));
       return;
     }
-    const m = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(dateText.trim());
+    const numDate = parseDateText(dateText);
     const tMatch = TIME_RE.exec(timeText.trim());
-    if (!m) {
-      showAlert(t("common.error"), t("session.invalidDate"));
-      return;
-    }
-    const [, d, mo, y] = m.map((n) => parseInt(n, 10)) as any;
-    if (mo < 1 || mo > 12 || d < 1 || d > 31) {
-      showAlert(t("common.error"), t("session.invalidDate"));
-      return;
-    }
-    const numDate = new Date(y, mo - 1, d);
-    if (numDate.getFullYear() !== y || numDate.getMonth() !== mo - 1 || numDate.getDate() !== d) {
+    if (!numDate) {
       showAlert(t("common.error"), t("session.invalidDate"));
       return;
     }

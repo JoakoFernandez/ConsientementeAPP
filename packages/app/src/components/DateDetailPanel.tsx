@@ -1,19 +1,32 @@
 import React, { useMemo, useState } from "react";
 import { View, Text, StyleSheet, TouchableOpacity } from "react-native";
-import { Session, Patient, SessionStatus } from "@consientemente/core";
+import { Session, Patient, SessionStatus, CancelReason } from "@consientemente/core";
 import { formatTime, formatDate } from "../utils/date";
 import { t } from "../i18n";
 import { colors, radius, cardShadow } from "../theme";
 
+export interface DayAction {
+  label: string;
+  onPress: () => void;
+  tone?: "default" | "danger";
+}
+
 interface DayPlanPanelProps {
   date: Date;
+  /** Active sessions plus those cancelled by a holiday/vacation (removed ones are excluded). */
   sessions: Session[];
   patients: Patient[];
   holiday?: string | null;
+  /** Vacation badge text, if the day is inside a vacation. */
+  vacation?: string | null;
+  /** Shown when a national holiday was marked as working day. */
+  workingDayNote?: string | null;
+  dayActions: DayAction[];
   onAddPatient: (patient: Patient, time?: string) => void;
   onNewSession: () => void;
   onRemovePatient: (session: Session) => void;
   onToggleStatus: (session: Session, status: SessionStatus) => void;
+  onReactivate: (session: Session) => void;
 }
 
 export function DateDetailPanel({
@@ -21,10 +34,14 @@ export function DateDetailPanel({
   sessions,
   patients,
   holiday,
+  vacation,
+  workingDayNote,
+  dayActions,
   onAddPatient,
   onNewSession,
   onRemovePatient,
   onToggleStatus,
+  onReactivate,
 }: DayPlanPanelProps) {
   const [showAddList, setShowAddList] = useState(false);
 
@@ -88,27 +105,62 @@ export function DateDetailPanel({
           </Text>
         </View>
       ) : null}
+      {vacation ? (
+        <View style={styles.vacationBadge}>
+          <Text style={styles.vacationBadgeText}>{vacation}</Text>
+        </View>
+      ) : null}
+      {workingDayNote ? (
+        <View style={styles.workingBadge}>
+          <Text style={styles.workingBadgeText}>{workingDayNote}</Text>
+        </View>
+      ) : null}
+      {dayActions.length > 0 && (
+        <View style={styles.dayActionRow}>
+          {dayActions.map((a) => (
+            <TouchableOpacity
+              key={a.label}
+              style={[styles.dayActionBtn, a.tone === "danger" && styles.dayActionDanger]}
+              onPress={a.onPress}
+            >
+              <Text style={[styles.dayActionText, a.tone === "danger" && styles.dayActionDangerText]}>{a.label}</Text>
+            </TouchableOpacity>
+          ))}
+        </View>
+      )}
 
       <Text style={styles.sectionTitle}>{t("calendar.patientsOfDay")} ({sessions.length})</Text>
       {sessions.length === 0 ? (
         <Text style={styles.emptyText}>{t("calendar.noPatientsOfDay")}</Text>
       ) : (
-        sessions.map((s) => (
-          <View key={s.id} style={styles.sessionCard}>
-            <View style={styles.sessionHeader}>
-              <View style={styles.sessionInfo}>
-                <Text style={styles.patientName}>{getPatientName(s.patientId)}</Text>
-                <Text style={styles.sessionTime}>
-                  {formatTime(new Date(s.date))} · {s.duration}min
-                </Text>
+        sessions.map((s) => {
+          const cancelled = s.status === SessionStatus.CANCELLED;
+          return (
+            <View key={s.id} style={[styles.sessionCard, cancelled && styles.sessionCardCancelled]}>
+              <View style={styles.sessionHeader}>
+                <View style={[styles.sessionInfo, cancelled && styles.cancelledInfo]}>
+                  <Text style={[styles.patientName, cancelled && styles.cancelledText]}>{getPatientName(s.patientId)}</Text>
+                  <Text style={styles.sessionTime}>
+                    {formatTime(new Date(s.date))} · {s.duration}min
+                    {cancelled
+                      ? ` · ${t(s.cancelReason === CancelReason.VACATION ? "dayOff.cancelledVacation" : "dayOff.cancelledHoliday")}`
+                      : ""}
+                  </Text>
+                </View>
+                {cancelled ? (
+                  <TouchableOpacity onPress={() => onReactivate(s)} style={styles.removeBtn}>
+                    <Text style={styles.reactivateText}>{t("dayOff.reactivate")}</Text>
+                  </TouchableOpacity>
+                ) : (
+                  <TouchableOpacity onPress={() => onRemovePatient(s)} style={styles.removeBtn}>
+                    <Text style={styles.removeText}>{t("calendar.removePatient")}</Text>
+                  </TouchableOpacity>
+                )}
               </View>
-              <TouchableOpacity onPress={() => onRemovePatient(s)} style={styles.removeBtn}>
-                <Text style={styles.removeText}>{t("calendar.removePatient")}</Text>
-              </TouchableOpacity>
+              {!cancelled && renderStatusChips(s)}
             </View>
-            {renderStatusChips(s)}
-          </View>
-        ))
+          );
+        })
       )}
 
       <TouchableOpacity style={styles.addPatientBtn} onPress={() => setShowAddList((v) => !v)}>
@@ -165,6 +217,39 @@ const styles = StyleSheet.create({
     alignSelf: "flex-start",
   },
   holidayBadgeText: { color: colors.dangerText, fontSize: 13, fontWeight: "600" },
+  vacationBadge: {
+    backgroundColor: colors.infoLight,
+    borderRadius: radius.sm,
+    paddingHorizontal: radius.md,
+    paddingVertical: 6,
+    marginBottom: radius.md,
+    alignSelf: "flex-start",
+  },
+  vacationBadgeText: { color: colors.infoText, fontSize: 13, fontWeight: "600" },
+  workingBadge: {
+    backgroundColor: colors.successLight,
+    borderRadius: radius.sm,
+    paddingHorizontal: radius.md,
+    paddingVertical: 6,
+    marginBottom: radius.md,
+    alignSelf: "flex-start",
+  },
+  workingBadgeText: { color: colors.successText, fontSize: 13, fontWeight: "600" },
+  dayActionRow: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginBottom: radius.md },
+  dayActionBtn: {
+    borderWidth: 1,
+    borderColor: colors.primary,
+    borderRadius: radius.sm,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+  },
+  dayActionText: { color: colors.primaryDark, fontSize: 12, fontWeight: "700" },
+  dayActionDanger: { borderColor: colors.danger },
+  dayActionDangerText: { color: colors.dangerText },
+  sessionCardCancelled: { backgroundColor: colors.surfaceSoft },
+  cancelledInfo: { opacity: 0.6 },
+  cancelledText: { textDecorationLine: "line-through" },
+  reactivateText: { color: colors.primaryDark, fontSize: 12, fontWeight: "700" },
   sectionTitle: { fontSize: 14, fontWeight: "600", color: colors.textSecondary, marginBottom: 8, marginTop: 8 },
   emptyText: { color: colors.textMuted, fontStyle: "italic", marginBottom: 8 },
   sessionCard: {

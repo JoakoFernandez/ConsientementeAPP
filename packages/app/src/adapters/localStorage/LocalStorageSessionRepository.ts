@@ -10,6 +10,7 @@ interface SessionRow {
   duration: number;
   notes: string;
   status: string;
+  cancelReason?: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -60,6 +61,7 @@ export class LocalStorageSessionRepository implements SessionRepository {
       duration: session.duration,
       notes: session.notes,
       status: session.status,
+      cancelReason: session.cancelReason,
       createdAt: session.createdAt.toISOString(),
       updatedAt: session.updatedAt.toISOString(),
     };
@@ -80,6 +82,7 @@ export class LocalStorageSessionRepository implements SessionRepository {
       duration: row.duration,
       notes: row.notes,
       status: row.status as any,
+      cancelReason: (row.cancelReason ?? null) as any,
       createdAt: new Date(row.createdAt),
       updatedAt: new Date(row.updatedAt),
     };

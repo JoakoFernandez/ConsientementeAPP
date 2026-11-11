@@ -3,6 +3,11 @@ import { View, Text, TouchableOpacity, StyleSheet, ScrollView, TextInput } from 
 import { useSyncStore } from "../../src/stores/syncStore";
 import { useSettingsStore, Currency } from "../../src/stores/settingsStore";
 import { useClinicStore } from "../../src/stores/clinicStore";
+import { useCalendarExceptionStore } from "../../src/stores/calendarExceptionStore";
+import { removeDayOff } from "../../src/utils/dayOff";
+import { askConfirm } from "../../src/utils/alert";
+import { formatDate, fromDateKey } from "../../src/utils/date";
+import { CalendarException } from "@consientemente/core";
 import { setLanguage, getLanguage, t, Language } from "../../src/i18n";
 import { useState } from "react";
 import { colors, radius, cardShadow } from "../../src/theme";
@@ -11,11 +16,17 @@ export default function Settings() {
   const { lastSync, syncing, syncNow, getStatus } = useSyncStore();
   const { currency, setCurrency } = useSettingsStore();
   const { profile, save } = useClinicStore();
+  const { exceptions, load: loadExceptions } = useCalendarExceptionStore();
   const [lang, setLang] = useState<Language>(getLanguage());
   const [clinicName, setClinicName] = useState(profile?.clinicName ?? "");
   const [psychologistName, setPsychologistName] = useState(profile?.psychologistName ?? "");
 
-  useEffect(() => { getStatus(); }, []);
+  useEffect(() => { getStatus(); loadExceptions(); }, []);
+
+  async function handleRemoveException(e: CalendarException) {
+    const ok = await askConfirm(t(`dayOff.kind${e.kind}`), t("dayOff.settingsRemoveConfirm"), t("common.confirm"), t("common.cancel"));
+    if (ok) await removeDayOff(e);
+  }
   useEffect(() => {
     if (profile) {
       setClinicName(profile.clinicName);
@@ -55,6 +66,28 @@ export default function Settings() {
         <TouchableOpacity style={styles.saveBtn} onPress={handleSaveClinic}>
           <Text style={styles.saveBtnText}>{t("common.save")}</Text>
         </TouchableOpacity>
+      </View>
+
+      <View style={styles.section}>
+        <Text style={styles.sectionTitle}>{t("dayOff.settingsTitle")}</Text>
+        {exceptions.length === 0 ? (
+          <Text style={styles.syncLabel}>{t("dayOff.settingsEmpty")}</Text>
+        ) : (
+          exceptions.map((e) => (
+            <View key={e.id} style={styles.exceptionRow}>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.infoText}>
+                  {t(`dayOff.kind${e.kind}`)}: {formatDate(fromDateKey(e.startDate)!)}
+                  {e.endDate !== e.startDate ? ` – ${formatDate(fromDateKey(e.endDate)!)}` : ""}
+                </Text>
+                {e.note ? <Text style={styles.syncLabel}>{e.note}</Text> : null}
+              </View>
+              <TouchableOpacity onPress={() => handleRemoveException(e)} style={styles.removeBtn}>
+                <Text style={styles.removeText}>{t("common.delete")}</Text>
+              </TouchableOpacity>
+            </View>
+          ))
+        )}
       </View>
 
       <View style={styles.section}>
@@ -143,4 +176,9 @@ const styles = StyleSheet.create({
     backgroundColor: colors.primary, borderRadius: radius.sm, paddingVertical: 10, alignItems: "center", marginTop: 12,
   },
   saveBtnText: { color: colors.white, fontWeight: "700", fontSize: 14 },
+  exceptionRow: {
+    flexDirection: "row", alignItems: "center", paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: colors.border,
+  },
+  removeBtn: { paddingHorizontal: 8, paddingVertical: 4 },
+  removeText: { color: colors.danger, fontSize: 12, fontWeight: "600" },
 });

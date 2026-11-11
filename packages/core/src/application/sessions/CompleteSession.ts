@@ -8,6 +8,7 @@ export class CompleteSession {
     const session = await this.sessionRepo.findById(id);
     if (!session) throw new Error("Session not found");
     session.status = SessionStatus.COMPLETED;
+    session.cancelReason = null;
     session.updatedAt = new Date();
     await this.sessionRepo.save(session);
   }

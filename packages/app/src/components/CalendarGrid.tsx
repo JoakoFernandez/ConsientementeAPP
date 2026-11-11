@@ -1,6 +1,7 @@
 import React from "react";
 import { View, Text, TouchableOpacity, StyleSheet } from "react-native";
 import { getMonthDays, isSameDay, isSameMonth, toDateKey } from "../utils/date";
+import { getWeekDayLabel } from "../utils/formatters";
 import { colors, radius } from "../theme";
 
 interface CalendarGridProps {
@@ -10,9 +11,11 @@ interface CalendarGridProps {
   sessionDates?: string[];
   paymentDates?: string[];
   holidays?: Record<string, string>;
+  /** Day keys inside a vacation. */
+  vacationDays?: Set<string>;
 }
 
-const WEEKDAYS = ["Dom", "Lun", "Mar", "Mié", "Jue", "Vie", "Sáb"];
+const WEEKDAY_IDS = ["SUNDAY", "MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY"];
 
 export function CalendarGrid({
   currentMonth,
@@ -21,6 +24,7 @@ export function CalendarGrid({
   sessionDates = [],
   paymentDates = [],
   holidays = {},
+  vacationDays = new Set(),
 }: CalendarGridProps) {
   const days = getMonthDays(currentMonth.getFullYear(), currentMonth.getMonth());
   const today = new Date();
@@ -28,8 +32,8 @@ export function CalendarGrid({
   return (
     <View style={styles.container}>
       <View style={styles.weekdayRow}>
-        {WEEKDAYS.map((d) => (
-          <Text key={d} style={styles.weekdayText}>{d}</Text>
+        {WEEKDAY_IDS.map((d) => (
+          <Text key={d} style={styles.weekdayText}>{getWeekDayLabel(d).slice(0, 3)}</Text>
         ))}
       </View>
       <View style={styles.daysGrid}>
@@ -41,6 +45,7 @@ export function CalendarGrid({
           const hasSession = sessionDates.includes(dateStr);
           const hasPayment = paymentDates.includes(dateStr);
           const isHoliday = holidays[dateStr] != null;
+          const isVacation = vacationDays.has(dateStr);
           const isWeekend = day.getDay() === 0 || day.getDay() === 6;
 
           return (
@@ -48,9 +53,10 @@ export function CalendarGrid({
               key={i}
               style={[
                 styles.dayCell,
-                isSelected && styles.selectedDay,
                 !inMonth && styles.otherMonth,
+                isVacation && styles.vacationDay,
                 isHoliday && styles.holidayDay,
+                isSelected && styles.selectedDay,
                 isToday && styles.todayDay,
               ]}
               onPress={() => onSelectDate(day)}
@@ -62,7 +68,8 @@ export function CalendarGrid({
                 {hasSession && <View style={[styles.dot, styles.sessionDot]} />}
                 {hasPayment && <View style={[styles.dot, styles.paymentDot]} />}
                 {isHoliday && <View style={[styles.dot, styles.holidayDot]} />}
-                {isWeekend && !isHoliday && !hasSession && !hasPayment && <View style={[styles.dot, styles.weekendDot]} />}
+                {isVacation && <View style={[styles.dot, styles.vacationDot]} />}
+                {isWeekend && !isHoliday && !isVacation && !hasSession && !hasPayment && <View style={[styles.dot, styles.weekendDot]} />}
               </View>
             </TouchableOpacity>
           );
@@ -89,6 +96,7 @@ const styles = StyleSheet.create({
   selectedDay: { backgroundColor: colors.primary },
   otherMonth: { opacity: 0.35 },
   holidayDay: { backgroundColor: colors.dangerLight },
+  vacationDay: { backgroundColor: colors.infoLight },
   todayDay: { borderWidth: 1, borderColor: colors.primary },
   dayText: { fontSize: 14, fontWeight: "500", color: colors.text },
   selectedDayText: { color: colors.white, fontWeight: "700" },
@@ -99,5 +107,6 @@ const styles = StyleSheet.create({
   sessionDot: { backgroundColor: colors.info },
   paymentDot: { backgroundColor: colors.success },
   holidayDot: { backgroundColor: colors.danger },
+  vacationDot: { backgroundColor: colors.info },
   weekendDot: { backgroundColor: colors.border },
 });

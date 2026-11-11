@@ -1,6 +1,7 @@
 import { Session } from "../../domain/entities/Session";
 import { SessionRepository } from "../../domain/ports/SessionRepository";
 import { SessionStatus } from "../../domain/value-objects/SessionStatus";
+import { CancelReason } from "../../domain/value-objects/CancelReason";
 import { newId } from "../../utils/uuid";
 
 export class ScheduleSession {
@@ -14,6 +15,7 @@ export class ScheduleSession {
       duration: input.duration,
       notes: input.notes ?? "",
       status: input.status ?? SessionStatus.WAITING_CONFIRMATION,
+      cancelReason: input.status === SessionStatus.CANCELLED ? input.cancelReason ?? CancelReason.REMOVED : null,
       createdAt: new Date(),
       updatedAt: new Date(),
     };
@@ -28,4 +30,5 @@ export interface ScheduleSessionInput {
   duration: number;
   notes?: string;
   status?: SessionStatus;
+  cancelReason?: CancelReason;
 }
