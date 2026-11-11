@@ -1,18 +1,20 @@
 import { create } from "zustand";
-import { Payment, InvoiceStatus } from "@consientemente/core";
+import { Payment, InvoiceStatus, PaymentMethod } from "@consientemente/core";
 import {
   RegisterPayment,
   MarkPaymentAsPaid,
   SetPaymentInvoiceStatus,
   GetPaymentsByDateRange,
   GetPatientPayments,
+  IssueReceipt,
 } from "@consientemente/core";
-import { createPaymentRepository } from "../adapters/repositoryFactory";
+import { createPaymentRepository, createClinicProfileRepository } from "../adapters/repositoryFactory";
 
 const repo = createPaymentRepository();
 const registerUseCase = new RegisterPayment(repo);
 const markPaidUseCase = new MarkPaymentAsPaid(repo);
 const setInvoiceStatusUseCase = new SetPaymentInvoiceStatus(repo);
+const issueReceiptUseCase = new IssueReceipt(repo, createClinicProfileRepository());
 
 interface PaymentState {
   payments: Payment[];
@@ -22,7 +24,9 @@ interface PaymentState {
   loadByPatient: (patientId: string) => Promise<void>;
   loadPending: () => Promise<void>;
   register: (input: Parameters<typeof registerUseCase.execute>[0]) => Promise<Payment>;
-  markPaid: (id: string) => Promise<void>;
+  markPaid: (id: string, method?: PaymentMethod) => Promise<void>;
+  /** Assigns (once) and returns the receipt number of a paid payment. */
+  issueReceipt: (id: string) => Promise<Payment>;
   setInvoiceStatus: (id: string, invoiceStatus: InvoiceStatus) => Promise<void>;
 }
 
@@ -54,13 +58,16 @@ export const usePaymentStore = create<PaymentState>((set) => ({
     set((state) => ({ payments: [...state.payments, payment] }));
     return payment;
   },
-  markPaid: async (id: string) => {
-    await markPaidUseCase.execute(id);
-    set((state) => ({
-      payments: state.payments.map((p) =>
-        p.id === id ? { ...p, status: "PAID" as any, paidAt: new Date(), updatedAt: new Date() } : p
-      ),
-    }));
+  markPaid: async (id, method) => {
+    await markPaidUseCase.execute(id, method);
+    const updated = await repo.findById(id);
+    if (!updated) return;
+    set((state) => ({ payments: state.payments.map((p) => (p.id === id ? updated : p)) }));
+  },
+  issueReceipt: async (id) => {
+    const issued = await issueReceiptUseCase.execute(id);
+    set((state) => ({ payments: state.payments.map((p) => (p.id === id ? issued : p)) }));
+    return issued;
   },
   setInvoiceStatus: async (id: string, invoiceStatus: InvoiceStatus) => {
     await setInvoiceStatusUseCase.execute(id, invoiceStatus);

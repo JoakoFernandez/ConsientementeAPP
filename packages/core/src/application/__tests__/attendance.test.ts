@@ -99,7 +99,7 @@ describe("MarkSessionAttendance", () => {
 describe("GetPatientBalance", () => {
   it("sums charged, paid, pending and overdue (pending older than 30 days)", async () => {
     const r = repos();
-    const base = { patientId: "ana", sessionId: null, frequency: PaymentFrequency.PER_SESSION, invoiceStatus: InvoiceStatus.PENDING, notes: "", periodStart: null, periodEnd: null, paidAt: null, createdAt: new Date(), updatedAt: new Date() };
+    const base = { patientId: "ana", sessionId: null, frequency: PaymentFrequency.PER_SESSION, invoiceStatus: InvoiceStatus.PENDING, method: null, receiptNumber: null, notes: "", periodStart: null, periodEnd: null, paidAt: null, createdAt: new Date(), updatedAt: new Date() };
     const now = new Date(2026, 10, 11);
     r.payments.set("a", { ...base, id: "a", amount: 100, status: PaymentStatus.PAID, date: new Date(2026, 9, 1) });
     r.payments.set("b", { ...base, id: "b", amount: 200, status: PaymentStatus.PENDING, date: new Date(2026, 9, 1) });

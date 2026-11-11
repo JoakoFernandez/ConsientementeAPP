@@ -4,3 +4,4 @@ export type { HolidayId, NationalHoliday } from "./paraguayHolidays";
 export { findExceptionsFor } from "./calendarExceptions";
 export { ageOn, nextBirthday, birthdayInYear, ageCategoryFor, ADULT_AGE } from "./age";
 export { toWhatsAppNumber } from "./phone";
+export { numberToSpanishWords } from "./numberToWords";

@@ -36,7 +36,10 @@ export default function Settings() {
   const [backupPassword2, setBackupPassword2] = useState("");
   const [backupBusy, setBackupBusy] = useState(false);
   const backupSupported = isBackupSupported();
-  const { profile, save } = useClinicStore();
+  const { profile, save, updateSettings } = useClinicStore();
+  const [ruc, setRuc] = useState(profile?.ruc ?? "");
+  const [address, setAddress] = useState(profile?.address ?? "");
+  const [clinicPhone, setClinicPhone] = useState(profile?.phone ?? "");
   const { exceptions, load: loadExceptions } = useCalendarExceptionStore();
   const [lang, setLang] = useState<Language>(getLanguage());
   const [clinicName, setClinicName] = useState(profile?.clinicName ?? "");
@@ -110,11 +113,17 @@ export default function Settings() {
     if (profile) {
       setClinicName(profile.clinicName);
       setPsychologistName(profile.psychologistName);
+      setRuc(profile.ruc);
+      setAddress(profile.address);
+      setClinicPhone(profile.phone);
     }
   }, [profile]);
 
   async function handleSaveClinic() {
+    if (!clinicName.trim()) return showAlert(t("common.error"), t("setup.required"));
     await save({ clinicName, psychologistName });
+    await updateSettings({ ruc, address, phone: clinicPhone });
+    showAlert(t("settings.clinic"), t("settings.saved"));
   }
 
   function changeLanguage(l: Language) {
@@ -142,6 +151,12 @@ export default function Settings() {
           placeholder="Lic. María González"
           placeholderTextColor={colors.textMuted}
         />
+        <Text style={styles.label}>{t("settings.ruc")}</Text>
+        <TextInput style={styles.input} value={ruc} onChangeText={setRuc} placeholder="1234567-8" placeholderTextColor={colors.textMuted} />
+        <Text style={styles.label}>{t("settings.address")}</Text>
+        <TextInput style={styles.input} value={address} onChangeText={setAddress} placeholderTextColor={colors.textMuted} />
+        <Text style={styles.label}>{t("settings.phone")}</Text>
+        <TextInput style={styles.input} value={clinicPhone} onChangeText={setClinicPhone} placeholderTextColor={colors.textMuted} />
         <TouchableOpacity style={styles.saveBtn} onPress={handleSaveClinic}>
           <Text style={styles.saveBtnText}>{t("common.save")}</Text>
         </TouchableOpacity>

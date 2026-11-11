@@ -12,6 +12,11 @@ import { formatDate, formatTime, fromDateKey } from "../../../src/utils/date";
 import { displayAge } from "../../../src/utils/birthdays";
 import { reminderUrl, sendReminder } from "../../../src/utils/reminders";
 import { setDocumentTitle } from "../../../src/utils/documentTitle";
+import { PaymentMethodModal } from "../../../src/components/PaymentMethodModal";
+import { openReceipt } from "../../../src/utils/receipt";
+import { useClinicStore } from "../../../src/stores/clinicStore";
+import { PaymentMethod } from "@consientemente/core";
+import { getPaymentMethodLabel } from "../../../src/utils/formatters";
 import { t } from "../../../src/i18n";
 import { colors, radius, cardShadow } from "../../../src/theme";
 
@@ -23,7 +28,9 @@ export default function PatientDetail() {
   const navigation = useNavigation();
   const { getById } = usePatientStore();
   const { sessions, loadByPatient: loadSessions, schedule } = useSessionStore();
-  const { payments, loadByPatient: loadPayments, markPaid } = usePaymentStore();
+  const { payments, loadByPatient: loadPayments, markPaid, issueReceipt } = usePaymentStore();
+  const profile = useClinicStore((s) => s.profile);
+  const [payingId, setPayingId] = useState<string | null>(null);
   const [balance, setBalance] = useState<PatientBalance | null>(null);
   const [patient, setPatient] = useState<any>(null);
   const [loading, setLoading] = useState(true);
@@ -67,9 +74,14 @@ export default function PatientDetail() {
     return <View style={styles.center}><Text style={styles.notFound}>{t("patient.notFound")}</Text></View>;
   }
 
-  async function handleMarkPaid(paymentId: string) {
-    await markPaid(paymentId);
+  async function handleMethodChosen(method: PaymentMethod) {
+    if (payingId) await markPaid(payingId, method);
+    setPayingId(null);
     setBalance(await balanceUseCase.execute(id));
+  }
+
+  async function handleReceipt(paymentId: string) {
+    openReceipt(await issueReceipt(paymentId), patient, profile);
   }
 
   const now = new Date();
@@ -199,16 +211,22 @@ export default function PatientDetail() {
           </View>
           <Text style={styles.itemDetail}>
             {p.sessionId ? t("balance.sessionCharge") : getFrequencyLabel(p.frequency)} · {getInvoiceLabel(p.invoiceStatus)}
+            {p.method ? ` · ${getPaymentMethodLabel(p.method)}` : ""}
           </Text>
-          {p.status !== "PAID" && (
-            <TouchableOpacity style={styles.markPaidBtn} onPress={() => handleMarkPaid(p.id)}>
+          {p.status !== "PAID" ? (
+            <TouchableOpacity style={styles.markPaidBtn} onPress={() => setPayingId(p.id)}>
               <Text style={styles.markPaidText}>{t("payment.markPaid")}</Text>
+            </TouchableOpacity>
+          ) : (
+            <TouchableOpacity style={styles.markPaidBtn} onPress={() => handleReceipt(p.id)}>
+              <Text style={styles.markPaidText}>🧾 {t("payment.receipt")}</Text>
             </TouchableOpacity>
           )}
         </View>
       ))}
       </ScrollView>
 
+      <PaymentMethodModal visible={payingId !== null} onSelect={handleMethodChosen} onClose={() => setPayingId(null)} />
       <SessionFormModal
         visible={showSessionModal}
         patients={[patient]}

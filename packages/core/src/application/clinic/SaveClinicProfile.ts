@@ -1,5 +1,5 @@
 import { ClinicProfileRepository } from "../../domain/ports/ClinicProfileRepository";
-import { ClinicProfile } from "../../domain/entities/ClinicProfile";
+import { ClinicProfile, CLINIC_PROFILE_DEFAULTS } from "../../domain/entities/ClinicProfile";
 
 export interface SaveClinicProfileInput {
   clinicName: string;
@@ -16,6 +16,8 @@ export class SaveClinicProfile {
     const now = new Date();
     const existing = await this.repo.get();
     const profile: ClinicProfile = {
+      ...CLINIC_PROFILE_DEFAULTS,
+      ...existing,
       id: existing?.id ?? "clinic-1",
       clinicName,
       psychologistName: (input.psychologistName ?? "").trim(),

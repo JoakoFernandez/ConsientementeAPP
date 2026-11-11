@@ -43,10 +43,10 @@ export class SqlitePaymentRepository implements PaymentRepository {
   async save(payment: Payment): Promise<void> {
     const db = await getDatabase();
     const existing = await this.findById(payment.id);
-    const cols = ["id","patientId","sessionId","amount","date","frequency","status","invoiceStatus","notes",
+    const cols = ["id","patientId","sessionId","amount","date","frequency","status","invoiceStatus","method","receiptNumber","notes",
       "periodStart","periodEnd","paidAt","createdAt","updatedAt"];
     const vals = [payment.id, payment.patientId, payment.sessionId, payment.amount, payment.date.toISOString(),
-      payment.frequency, payment.status, payment.invoiceStatus, payment.notes,
+      payment.frequency, payment.status, payment.invoiceStatus, payment.method, payment.receiptNumber, payment.notes,
       payment.periodStart?.toISOString() ?? null,
       payment.periodEnd?.toISOString() ?? null,
       payment.paidAt?.toISOString() ?? null,
@@ -75,6 +75,8 @@ export class SqlitePaymentRepository implements PaymentRepository {
       frequency: row.frequency,
       status: row.status,
       invoiceStatus: (row.invoiceStatus ?? "PENDING") as any,
+      method: row.method ?? null,
+      receiptNumber: row.receiptNumber ?? null,
       notes: row.notes,
       periodStart: row.periodStart ? new Date(row.periodStart) : null,
       periodEnd: row.periodEnd ? new Date(row.periodEnd) : null,

@@ -3,8 +3,11 @@ import { View, Text, TextInput, TouchableOpacity, FlatList, StyleSheet, Activity
 import { usePaymentStore } from "../../../src/stores/paymentStore";
 import { usePatientStore } from "../../../src/stores/patientStore";
 import { useFocusEffect } from "expo-router";
-import { PaymentFrequency, PaymentStatus, InvoiceStatus } from "@consientemente/core";
-import { formatCurrency, getStatusColor, getInvoiceColor, currencySymbol, parseAmount } from "../../../src/utils/formatters";
+import { PaymentFrequency, PaymentStatus, InvoiceStatus, PaymentMethod } from "@consientemente/core";
+import { PaymentMethodModal, PAYMENT_METHODS } from "../../../src/components/PaymentMethodModal";
+import { useClinicStore } from "../../../src/stores/clinicStore";
+import { openReceipt } from "../../../src/utils/receipt";
+import { formatCurrency, getStatusColor, getInvoiceColor, currencySymbol, parseAmount, getPaymentMethodLabel } from "../../../src/utils/formatters";
 import { formatDate, getDayRange, getWeekRange, getMonthRange } from "../../../src/utils/date";
 import { t } from "../../../src/i18n";
 import { showAlert } from "../../../src/utils/alert";
@@ -13,7 +16,8 @@ import { colors, radius, cardShadow } from "../../../src/theme";
 type Period = "daily" | "weekly" | "monthly";
 
 export default function Payments() {
-  const { payments, loading, loadByRange, register, markPaid, setInvoiceStatus } = usePaymentStore();
+  const { payments, loading, loadByRange, register, markPaid, setInvoiceStatus, issueReceipt } = usePaymentStore();
+  const profile = useClinicStore((s) => s.profile);
   const { patients, load: loadPatients } = usePatientStore();
   const [period, setPeriod] = useState<Period>("daily");
   const [showNewForm, setShowNewForm] = useState(false);
@@ -22,6 +26,8 @@ export default function Payments() {
   const [newFrequency, setNewFrequency] = useState(PaymentFrequency.PER_SESSION);
   const [newInvoiceStatus, setNewInvoiceStatus] = useState(InvoiceStatus.PENDING);
   const [newStatus, setNewStatus] = useState(PaymentStatus.PAID);
+  const [newMethod, setNewMethod] = useState(PaymentMethod.CASH);
+  const [payingId, setPayingId] = useState<string | null>(null);
 
   // Reload on focus: the payment store is shared with other screens (dashboard, patient detail).
   useFocusEffect(
@@ -44,8 +50,14 @@ export default function Payments() {
   const totalPaid = payments.filter((p) => p.status === "PAID").reduce((s, p) => s + p.amount, 0);
   const totalPending = payments.filter((p) => p.status === "PENDING").reduce((s, p) => s + p.amount, 0);
 
-  async function handleMarkPaid(id: string) {
-    await markPaid(id);
+  async function handleMethodChosen(method: PaymentMethod) {
+    if (payingId) await markPaid(payingId, method);
+    setPayingId(null);
+  }
+
+  async function handleReceipt(id: string) {
+    const issued = await issueReceipt(id);
+    openReceipt(issued, patients.find((p) => p.id === issued.patientId) ?? null, profile);
   }
 
   async function handleNewPayment() {
@@ -64,6 +76,7 @@ export default function Payments() {
       date: new Date(),
       frequency: newFrequency,
       status: newStatus,
+      method: newMethod,
       invoiceStatus: newInvoiceStatus,
     });
     setNewAmount("");
@@ -140,6 +153,21 @@ export default function Payments() {
               </TouchableOpacity>
             ))}
           </View>
+          {newStatus === PaymentStatus.PAID && (
+            <>
+              <Text style={styles.invoiceLabel}>{t("payment.method")}</Text>
+              <View style={[styles.invoiceRow, { flexWrap: "wrap" }]}>
+                {PAYMENT_METHODS.map((m) => (
+                  <TouchableOpacity
+                    key={m} style={[styles.invoiceChip, newMethod === m && styles.invoiceChipActive]}
+                    onPress={() => setNewMethod(m)}
+                  >
+                    <Text style={[styles.chipText, newMethod === m && styles.chipTextActive]}>{getPaymentMethodLabel(m)}</Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
+            </>
+          )}
           <Text style={styles.invoiceLabel}>{t("payment.invoiceStatus")}</Text>
           <View style={styles.invoiceRow}>
             {[InvoiceStatus.PENDING, InvoiceStatus.ISSUED].map((inv) => (
@@ -189,7 +217,11 @@ export default function Payments() {
                 </View>
               </View>
               <Text style={styles.paymentAmount}>{formatCurrency(item.amount)}</Text>
-              <Text style={styles.paymentDate}>{formatDate(new Date(item.date))}</Text>
+              <Text style={styles.paymentDate}>
+                {formatDate(new Date(item.date))}
+                {item.method ? ` · ${getPaymentMethodLabel(item.method)}` : ""}
+                {item.receiptNumber ? ` · ${t("payment.receipt")} ${t("receipt.number")} ${String(item.receiptNumber).padStart(6, "0")}` : ""}
+              </Text>
               <View style={styles.invoiceLine}>
                 <View style={[styles.invoiceBadge, { backgroundColor: getInvoiceColor(item.invoiceStatus) }]}>
                   <Text style={styles.statusText}>
@@ -207,9 +239,13 @@ export default function Payments() {
                   </Text>
                 </TouchableOpacity>
               </View>
-              {item.status === "PENDING" && (
-                <TouchableOpacity style={styles.payBtn} onPress={() => handleMarkPaid(item.id)}>
+              {item.status !== "PAID" ? (
+                <TouchableOpacity style={styles.payBtn} onPress={() => setPayingId(item.id)}>
                   <Text style={styles.payBtnText}>{t("payment.markPaid")}</Text>
+                </TouchableOpacity>
+              ) : (
+                <TouchableOpacity style={styles.receiptBtn} onPress={() => handleReceipt(item.id)}>
+                  <Text style={styles.receiptBtnText}>🧾 {t("payment.receipt")}</Text>
                 </TouchableOpacity>
               )}
             </View>
@@ -217,11 +253,17 @@ export default function Payments() {
           contentContainerStyle={{ padding: radius.md }}
         />
       )}
+      <PaymentMethodModal visible={payingId !== null} onSelect={handleMethodChosen} onClose={() => setPayingId(null)} />
     </View>
   );
 }
 
 const styles = StyleSheet.create({
+  receiptBtn: {
+    alignSelf: "flex-start", marginTop: 8, borderWidth: 1, borderColor: colors.primary, borderRadius: radius.sm,
+    paddingHorizontal: 10, paddingVertical: 5,
+  },
+  receiptBtnText: { color: colors.primaryDark, fontSize: 12, fontWeight: "700" },
   container: { flex: 1, backgroundColor: colors.background },
   periodRow: { flexDirection: "row", padding: radius.md, gap: 8 },
   periodBtn: { paddingHorizontal: 16, paddingVertical: 8, borderRadius: radius.sm, backgroundColor: colors.surface, ...cardShadow },

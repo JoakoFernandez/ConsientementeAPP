@@ -4,6 +4,7 @@ import { PaymentFrequency } from "../../domain/value-objects/PaymentFrequency";
 import { PaymentStatus } from "../../domain/value-objects/PaymentStatus";
 import { InvoiceStatus } from "../../domain/value-objects/InvoiceStatus";
 import { newId } from "../../utils/uuid";
+import { PaymentMethod } from "../../domain/value-objects/PaymentMethod";
 
 export class RegisterPayment {
   constructor(private readonly paymentRepo: PaymentRepository) {}
@@ -19,6 +20,8 @@ export class RegisterPayment {
       frequency: input.frequency,
       status,
       invoiceStatus: input.invoiceStatus ?? InvoiceStatus.PENDING,
+      method: status === PaymentStatus.PAID ? input.method ?? null : null,
+      receiptNumber: null,
       notes: input.notes ?? "",
       periodStart: input.periodStart ?? null,
       periodEnd: input.periodEnd ?? null,
@@ -39,6 +42,7 @@ export interface RegisterPaymentInput {
   frequency: PaymentFrequency;
   status?: PaymentStatus;
   invoiceStatus?: InvoiceStatus;
+  method?: PaymentMethod;
   notes?: string;
   periodStart?: Date;
   periodEnd?: Date;

@@ -65,3 +65,26 @@ describe("SaveClinicProfile", () => {
     expect(second.createdAt).toEqual(first.createdAt);
   });
 });
+describe("UpdateClinicSettings", () => {
+  it("updates settings, keeps name and receipt counter, validates the no-show fee", async () => {
+    const { UpdateClinicSettings } = await import("../clinic/UpdateClinicSettings");
+    const repo = createMockRepo();
+    await new SaveClinicProfile(repo).execute({ clinicName: "Centro" });
+    const update = new UpdateClinicSettings(repo);
+    const p = await update.execute({ ruc: " 1234567-8 ", noShowFeePercent: 50 });
+    expect(p.ruc).toBe("1234567-8");
+    expect(p.noShowFeePercent).toBe(50);
+    expect(p.clinicName).toBe("Centro");
+    expect(p.nextReceiptNumber).toBe(1);
+    await expect(update.execute({ noShowFeePercent: 150 })).rejects.toThrow("between 0 and 100");
+  });
+
+  it("keeps settings when the name is saved again", async () => {
+    const { UpdateClinicSettings } = await import("../clinic/UpdateClinicSettings");
+    const repo = createMockRepo();
+    await new SaveClinicProfile(repo).execute({ clinicName: "Centro" });
+    await new UpdateClinicSettings(repo).execute({ address: "Asunción" });
+    const renamed = await new SaveClinicProfile(repo).execute({ clinicName: "Centro Nuevo" });
+    expect(renamed.address).toBe("Asunción");
+  });
+});

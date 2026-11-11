@@ -84,3 +84,7 @@ export function getInvoiceColor(invoiceStatus: string): string {
 export function getInvoiceLabel(invoiceStatus: string): string {
   return invoiceStatus === "ISSUED" ? t("payment.invoiceIssued") : t("payment.invoicePending");
 }
+
+export function getPaymentMethodLabel(method: string | null | undefined): string {
+  return method ? t(`payment.method${method}`) : "";
+}

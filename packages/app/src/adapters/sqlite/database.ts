@@ -32,6 +32,15 @@ async function migrateDatabase(database: SQLite.SQLiteDatabase): Promise<void> {
   await ensureColumn(database, "patients", "birthDate", "TEXT");
   await ensureColumn(database, "payments", "sessionId", "TEXT");
   await ensureColumn(database, "patients", "phone", "TEXT DEFAULT ''");
+  await ensureColumn(database, "payments", "method", "TEXT");
+  await ensureColumn(database, "payments", "receiptNumber", "INTEGER");
+  for (const [column, definition] of [
+    ["ruc", "TEXT DEFAULT ''"], ["address", "TEXT DEFAULT ''"], ["phone", "TEXT DEFAULT ''"],
+    ["nextReceiptNumber", "INTEGER DEFAULT 1"], ["noShowFeePercent", "REAL DEFAULT 0"],
+    ["defaultVideoLink", "TEXT DEFAULT ''"], ["reminderTemplate", "TEXT DEFAULT ''"],
+  ]) {
+    await ensureColumn(database, "clinic_profile", column, definition);
+  }
 }
 
 async function initializeDatabase(database: SQLite.SQLiteDatabase): Promise<void> {

@@ -12,6 +12,8 @@ interface PaymentRow {
   frequency: string;
   status: string;
   invoiceStatus?: string;
+  method?: string | null;
+  receiptNumber?: number | null;
   notes: string;
   periodStart: string | null;
   periodEnd: string | null;
@@ -73,6 +75,8 @@ export class LocalStoragePaymentRepository implements PaymentRepository {
       frequency: payment.frequency,
       status: payment.status,
       invoiceStatus: payment.invoiceStatus,
+      method: payment.method,
+      receiptNumber: payment.receiptNumber,
       notes: payment.notes,
       periodStart: payment.periodStart ? payment.periodStart.toISOString() : null,
       periodEnd: payment.periodEnd ? payment.periodEnd.toISOString() : null,
@@ -99,6 +103,8 @@ export class LocalStoragePaymentRepository implements PaymentRepository {
       frequency: row.frequency as any,
       status: row.status as any,
       invoiceStatus: (row.invoiceStatus ?? "PENDING") as any,
+      method: (row.method ?? null) as any,
+      receiptNumber: row.receiptNumber ?? null,
       notes: row.notes,
       periodStart: row.periodStart ? new Date(row.periodStart) : null,
       periodEnd: row.periodEnd ? new Date(row.periodEnd) : null,
