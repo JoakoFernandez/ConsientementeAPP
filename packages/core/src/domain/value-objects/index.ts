@@ -7,3 +7,4 @@ export { InvoiceStatus } from "./InvoiceStatus";
 export { CancelReason } from "./CancelReason";
 export { CalendarExceptionKind } from "./CalendarExceptionKind";
 export { PaymentMethod } from "./PaymentMethod";
+export { NoteTemplate } from "./NoteTemplate";

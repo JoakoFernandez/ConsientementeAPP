@@ -3,6 +3,9 @@ import { BACKUP_TABLES, BackupTables } from "../../domain/ports/BackupPort";
 export const BACKUP_FORMAT = "consientemente-backup";
 export const BACKUP_VERSION = 1;
 
+/** Tables added after version 1 shipped; older backup files simply do not have them. */
+const OPTIONAL_TABLES: (keyof BackupTables)[] = ["clinical_notes"];
+
 export interface BackupData {
   format: typeof BACKUP_FORMAT;
   version: number;
@@ -16,6 +19,7 @@ const ROW_REQUIREMENTS: Partial<Record<keyof BackupTables, string[]>> = {
   sessions: ["id", "patientId", "date"],
   payments: ["id", "patientId", "date"],
   calendar_exceptions: ["id", "kind", "startDate", "endDate"],
+  clinical_notes: ["id", "patientId", "date"],
 };
 
 /** Checks the structure of a decrypted backup; throws with a short reason if it is not usable. */
@@ -24,6 +28,7 @@ export function validateBackupData(value: unknown): BackupData {
   if (!data || typeof data !== "object" || data.format !== BACKUP_FORMAT) throw new Error("Invalid backup file");
   if (data.version !== BACKUP_VERSION) throw new Error("Unsupported backup version");
   if (!data.tables || typeof data.tables !== "object") throw new Error("Invalid backup file");
+  for (const table of OPTIONAL_TABLES) data.tables[table] ??= [];
   for (const table of BACKUP_TABLES) {
     const rows = data.tables[table];
     if (!Array.isArray(rows)) throw new Error(`Invalid backup file: ${table}`);

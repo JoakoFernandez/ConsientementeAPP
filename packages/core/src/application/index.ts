@@ -6,3 +6,4 @@ export * from "./calendar";
 export * from "./attendance";
 export * from "./backup";
 export * from "./receipts";
+export * from "./notes";

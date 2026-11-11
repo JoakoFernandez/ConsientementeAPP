@@ -1,4 +1,11 @@
-export const BACKUP_TABLES = ["clinic_profile", "patients", "sessions", "payments", "calendar_exceptions"] as const;
+export const BACKUP_TABLES = [
+  "clinic_profile",
+  "patients",
+  "sessions",
+  "payments",
+  "calendar_exceptions",
+  "clinical_notes",
+] as const;
 export type BackupTable = (typeof BACKUP_TABLES)[number];
 export type BackupRow = Record<string, unknown>;
 export type BackupTables = Record<BackupTable, BackupRow[]>;

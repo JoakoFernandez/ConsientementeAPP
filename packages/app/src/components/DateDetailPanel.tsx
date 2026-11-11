@@ -32,6 +32,9 @@ interface DayPlanPanelProps {
   onToggleStatus: (session: Session, status: SessionStatus) => void;
   onReactivate: (session: Session) => void;
   onMarkAttendance: (session: Session, attended: boolean) => void;
+  /** Sessions that already have a clinical note. */
+  sessionsWithNotes: Set<string>;
+  onOpenNote: (session: Session) => void;
 }
 
 export function DateDetailPanel({
@@ -49,6 +52,8 @@ export function DateDetailPanel({
   onToggleStatus,
   onReactivate,
   onMarkAttendance,
+  sessionsWithNotes,
+  onOpenNote,
 }: DayPlanPanelProps) {
   const [showAddList, setShowAddList] = useState(false);
 
@@ -214,7 +219,14 @@ export function DateDetailPanel({
                 )}
               </View>
               {!cancelled && (hasStarted(s) ? renderAttendanceChips(s) : renderStatusChips(s))}
-              {!cancelled && !hasStarted(s) && renderReminder(s)}
+              <View style={styles.cardFooter}>
+                {!cancelled && !hasStarted(s) && renderReminder(s)}
+                {!cancelled && (
+                  <TouchableOpacity style={styles.noteBtn} onPress={() => onOpenNote(s)}>
+                    <Text style={styles.noteBtnText}>{sessionsWithNotes.has(s.id) ? t("notes.sessionHasNote") : t("notes.session")}</Text>
+                  </TouchableOpacity>
+                )}
+              </View>
             </View>
           );
         })
@@ -331,6 +343,17 @@ const styles = StyleSheet.create({
   sessionTime: { fontSize: 13, color: colors.textSecondary, marginTop: 2 },
   removeBtn: { paddingHorizontal: 8, paddingVertical: 4 },
   removeText: { color: colors.danger, fontSize: 12, fontWeight: "600" },
+  cardFooter: { flexDirection: "row", gap: 8, alignItems: "center" },
+  noteBtn: {
+    alignSelf: "flex-start",
+    marginTop: 8,
+    borderWidth: 1,
+    borderColor: colors.primary,
+    borderRadius: radius.sm,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+  },
+  noteBtnText: { color: colors.primaryDark, fontSize: 12, fontWeight: "700" },
   reminderBtn: {
     alignSelf: "flex-start",
     marginTop: 8,

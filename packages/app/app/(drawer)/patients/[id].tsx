@@ -15,7 +15,9 @@ import { setDocumentTitle } from "../../../src/utils/documentTitle";
 import { PaymentMethodModal } from "../../../src/components/PaymentMethodModal";
 import { openReceipt } from "../../../src/utils/receipt";
 import { useClinicStore } from "../../../src/stores/clinicStore";
-import { PaymentMethod } from "@consientemente/core";
+import { PaymentMethod, ClinicalNote } from "@consientemente/core";
+import { NoteEditorModal } from "../../../src/components/NoteEditorModal";
+import { useClinicalNoteStore } from "../../../src/stores/clinicalNoteStore";
 import { getPaymentMethodLabel } from "../../../src/utils/formatters";
 import { t } from "../../../src/i18n";
 import { colors, radius, cardShadow } from "../../../src/theme";
@@ -31,6 +33,9 @@ export default function PatientDetail() {
   const { payments, loadByPatient: loadPayments, markPaid, issueReceipt } = usePaymentStore();
   const profile = useClinicStore((s) => s.profile);
   const [payingId, setPayingId] = useState<string | null>(null);
+  const { notes, loadForPatient: loadNotes } = useClinicalNoteStore();
+  const [noteEditor, setNoteEditor] = useState<{ note: ClinicalNote | null } | null>(null);
+  const [revealedNotes, setRevealedNotes] = useState<Set<string>>(new Set());
   const [balance, setBalance] = useState<PatientBalance | null>(null);
   const [patient, setPatient] = useState<any>(null);
   const [loading, setLoading] = useState(true);
@@ -52,7 +57,8 @@ export default function PatientDetail() {
       navigation.setOptions({ title: p.name });
       setDocumentTitle(p.name);
     }
-    await Promise.all([loadSessions(id), loadPayments(id), balanceUseCase.execute(id).then(setBalance)]);
+    setRevealedNotes(new Set());
+    await Promise.all([loadSessions(id), loadPayments(id), balanceUseCase.execute(id).then(setBalance), loadNotes(id)]);
     setLoading(false);
   }
 
@@ -150,6 +156,44 @@ export default function PatientDetail() {
         {patient.notes ? <Text style={styles.notes}>{t("patient.notes")}: {patient.notes}</Text> : null}
       </View>
 
+      <View style={styles.notesHeader}>
+        <Text style={styles.sectionTitle}>{t("notes.title")}</Text>
+        <TouchableOpacity style={styles.newNoteBtn} onPress={() => setNoteEditor({ note: null })}>
+          <Text style={styles.newNoteText}>+ {t("notes.new")}</Text>
+        </TouchableOpacity>
+      </View>
+      {notes.length === 0 && <Text style={styles.emptyText}>{t("notes.none")}</Text>}
+      {notes.map((n) => {
+        const revealed = revealedNotes.has(n.id);
+        return (
+          <View key={n.id} style={styles.itemCard}>
+            <View style={styles.itemRow}>
+              <Text style={styles.itemDate}>
+                {formatDate(n.date)} · {t(`notes.template${n.template}`)}
+              </Text>
+              <View style={styles.noteActions}>
+                <TouchableOpacity
+                  onPress={() =>
+                    setRevealedNotes((prev) => {
+                      const next = new Set(prev);
+                      revealed ? next.delete(n.id) : next.add(n.id);
+                      return next;
+                    })
+                  }
+                >
+                  <Text style={styles.noteLink}>{revealed ? t("notes.hide") : t("notes.show")}</Text>
+                </TouchableOpacity>
+                <TouchableOpacity onPress={() => setNoteEditor({ note: n })}>
+                  <Text style={styles.noteLink}>{t("common.edit")}</Text>
+                </TouchableOpacity>
+              </View>
+            </View>
+            {n.sessionId ? <Text style={styles.itemDetail}>{t("notes.linkedSession", { date: formatDate(n.date) })}</Text> : null}
+            <Text style={revealed ? styles.noteContent : styles.notePrivate}>{revealed ? n.content : t("notes.private")}</Text>
+          </View>
+        );
+      })}
+
       <Text style={styles.sectionTitle}>{t("balance.title")}</Text>
       <View style={styles.statsRow}>
         <View style={styles.stat}><Text style={styles.statNum}>{formatCurrency(balance?.charged ?? 0)}</Text><Text style={styles.statLabel}>{t("balance.charged")}</Text></View>
@@ -226,6 +270,14 @@ export default function PatientDetail() {
       ))}
       </ScrollView>
 
+      <NoteEditorModal
+        visible={noteEditor !== null}
+        patientId={patient.id}
+        patientName={patient.name}
+        note={noteEditor?.note ?? null}
+        date={new Date()}
+        onClose={() => setNoteEditor(null)}
+      />
       <PaymentMethodModal visible={payingId !== null} onSelect={handleMethodChosen} onClose={() => setPayingId(null)} />
       <SessionFormModal
         visible={showSessionModal}
@@ -264,6 +316,13 @@ const styles = StyleSheet.create({
   bankList: { marginTop: 2 },
   info: { fontSize: 13, color: colors.text, marginTop: 4 },
   notes: { fontSize: 12, color: colors.textSecondary, marginTop: 8, fontStyle: "italic" },
+  notesHeader: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginRight: radius.md },
+  newNoteBtn: { backgroundColor: colors.primary, borderRadius: radius.sm, paddingHorizontal: 10, paddingVertical: 6, marginTop: 8 },
+  newNoteText: { color: colors.white, fontSize: 12, fontWeight: "700" },
+  noteActions: { flexDirection: "row", gap: 14 },
+  noteLink: { color: colors.primaryDark, fontSize: 12, fontWeight: "700" },
+  noteContent: { fontSize: 14, color: colors.text, marginTop: 6, lineHeight: 20 },
+  notePrivate: { fontSize: 13, color: colors.textMuted, fontStyle: "italic", marginTop: 6 },
   overdueText: { color: colors.dangerText, fontWeight: "700", fontSize: 13, marginHorizontal: radius.md, marginBottom: 8 },
   markPaidBtn: {
     alignSelf: "flex-start", marginTop: 6, backgroundColor: colors.successLight, borderRadius: radius.sm,

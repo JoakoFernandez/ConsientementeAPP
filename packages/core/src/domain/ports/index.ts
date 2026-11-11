@@ -5,3 +5,4 @@ export type { SyncPort, SyncOperation } from "./SyncPort";
 export type { ClinicProfileRepository } from "./ClinicProfileRepository";
 export type { CalendarExceptionRepository } from "./CalendarExceptionRepository";
 export type { BackupPort, BackupTable, BackupRow, BackupTables } from "./BackupPort";
+export type { ClinicalNoteRepository } from "./ClinicalNoteRepository";

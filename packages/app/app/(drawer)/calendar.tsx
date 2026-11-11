@@ -25,6 +25,11 @@ import { regularSlotsOn, slotDate, slotKey, DEFAULT_SESSION_DURATION } from "../
 import { markWorkingDay, removeDayOff } from "../../src/utils/dayOff";
 import { birthdayKeysInRange, birthdaysOn } from "../../src/utils/birthdays";
 import { useSettingsStore } from "../../src/stores/settingsStore";
+import { NoteEditorModal } from "../../src/components/NoteEditorModal";
+import { createClinicalNoteRepository } from "../../src/adapters/repositoryFactory";
+import { ClinicalNote } from "@consientemente/core";
+
+const noteRepo = createClinicalNoteRepository();
 import { colors, radius } from "../../src/theme";
 
 export default function Calendar() {
@@ -37,6 +42,8 @@ export default function Calendar() {
   const [loading, setLoading] = useState(true);
   const [showSessionModal, setShowSessionModal] = useState(false);
   const [timeOffMode, setTimeOffMode] = useState<TimeOffMode | null>(null);
+  const [noteTarget, setNoteTarget] = useState<{ session: Session; note: ClinicalNote | null } | null>(null);
+  const [dayNotes, setDayNotes] = useState<ClinicalNote[]>([]);
   // Month whose sessions are currently in the store; auto-scheduling only runs against it.
   const loadedMonthKey = useRef<string | null>(null);
   // Days currently being auto-scheduled, to avoid concurrent runs creating duplicates.
@@ -123,6 +130,17 @@ export default function Calendar() {
   const selectedDateSessions = sessions
     .filter((s) => isSameDay(new Date(s.date), selectedDate) && isShownInDayPlan(s))
     .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
+
+  // Notes of the patients of the selected day, to mark sessions that already have one.
+  const dayPatientIds = [...new Set(selectedDateSessions.map((s) => s.patientId))].sort().join(",");
+  async function reloadDayNotes() {
+    const ids = dayPatientIds ? dayPatientIds.split(",") : [];
+    setDayNotes((await Promise.all(ids.map((pid) => noteRepo.findByPatientId(pid)))).flat());
+  }
+  useEffect(() => {
+    reloadDayNotes();
+  }, [dayPatientIds]);
+  const sessionsWithNotes = new Set(dayNotes.map((n) => n.sessionId).filter((x): x is string => !!x));
 
   const selectedVacation = getVacation(selectedDate);
   const nationalHoliday = getNationalHoliday(selectedDate);
@@ -267,6 +285,8 @@ export default function Calendar() {
               onToggleStatus={(s, status) => setStatus(s.id, status)}
               onReactivate={(s) => setStatus(s.id, SessionStatus.WAITING_CONFIRMATION)}
               onMarkAttendance={(s, attended) => markAttendance(s.id, attended)}
+              sessionsWithNotes={sessionsWithNotes}
+              onOpenNote={(s) => setNoteTarget({ session: s, note: dayNotes.find((n) => n.sessionId === s.id) ?? null })}
             />
           </ScrollView>
         </>
@@ -280,6 +300,19 @@ export default function Calendar() {
         onClose={() => setShowSessionModal(false)}
         onCreate={createSession}
       />
+
+      {noteTarget && (
+        <NoteEditorModal
+          visible
+          patientId={noteTarget.session.patientId}
+          patientName={patients.find((p) => p.id === noteTarget.session.patientId)?.name ?? ""}
+          note={noteTarget.note}
+          sessionId={noteTarget.session.id}
+          date={new Date(noteTarget.session.date)}
+          onClose={() => setNoteTarget(null)}
+          onSaved={reloadDayNotes}
+        />
+      )}
 
       <TimeOffModal
         visible={timeOffMode !== null}

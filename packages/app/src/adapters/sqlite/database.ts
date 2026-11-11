@@ -118,6 +118,18 @@ async function initializeDatabase(database: SQLite.SQLiteDatabase): Promise<void
       updatedAt TEXT NOT NULL
     );
 
+    CREATE TABLE IF NOT EXISTS clinical_notes (
+      id TEXT PRIMARY KEY,
+      patientId TEXT NOT NULL,
+      sessionId TEXT,
+      date TEXT NOT NULL,
+      template TEXT NOT NULL,
+      content TEXT NOT NULL,
+      createdAt TEXT NOT NULL,
+      updatedAt TEXT NOT NULL,
+      FOREIGN KEY (patientId) REFERENCES patients(id)
+    );
+
     CREATE TABLE IF NOT EXISTS clinic_profile (
       id TEXT PRIMARY KEY,
       clinicName TEXT NOT NULL,
