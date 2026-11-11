@@ -73,7 +73,8 @@ export function CalendarGrid({
 }
 
 const styles = StyleSheet.create({
-  container: { padding: 8 },
+  // Cap the width: cells are square, so on a wide browser the grid would push the day plan off-screen.
+  container: { padding: 8, width: "100%", maxWidth: 520, alignSelf: "center" },
   weekdayRow: { flexDirection: "row", justifyContent: "space-around", marginBottom: 8 },
   weekdayText: { fontWeight: "600", fontSize: 12, color: colors.textSecondary, width: "14.28%", textAlign: "center" },
   daysGrid: { flexDirection: "row", flexWrap: "wrap" },

@@ -13,7 +13,10 @@ non-technical; UI defaults to Spanish (Paraguay, voseo) and Guaraníes.
 | `packages/api-server` | Express + Prisma (PostgreSQL) API for future sync. | Drifted from core, not used by the app |
 | `desktop/` | Electron wrapper. | Not wired up (see Known issues) |
 
-npm workspaces cover `packages/*` only. `@consientemente/core` resolves to `packages/core/dist`,
+npm workspaces cover `packages/*` only, and dependencies are hoisted to the root `node_modules`
+(there is no `packages/app/node_modules`). `packages/app/metro.config.js` therefore sets
+`EXPO_USE_METRO_WORKSPACE_ROOT=1`; without it the web dev server 404s on the bundle and shows a
+blank page. `@consientemente/core` resolves to `packages/core/dist`,
 so **build core before running the app or the API** (`npm run core:build`), and rebuild it after
 changing anything in `packages/core`.
 
