@@ -12,7 +12,13 @@
 - **Payments:** register payments as **paid** or **pending** (with invoice issued/pending), filter by today/week/month, mark pending as paid. Amounts accept thousands separators (`150.000`)
 - **WhatsApp reminders:** a *WhatsApp* button on upcoming sessions opens WhatsApp with a ready-to-send confirmation message (Paraguayan numbers like `0981 123 456` are converted to `595981123456`)
 - **Encrypted backup / restore** (web): export all data to a file encrypted with a password (PBKDF2-SHA256 + AES-256-GCM) and restore it on any browser. Without the password the file is unreadable — and cannot be recovered
-- **Reports:** weekly/monthly summaries with CSV export (the export currently contains all payments)
+- **Reports:** month/year financial report — collected by method and patient, debtors, no-show rate, IVA 10% included on invoiced payments, year-to-date (IRP reference), CSV of the period with names
+- **Security (web):** all live data encrypted at rest (AES-256-GCM); app lock with password, auto-lock, recovery code, and developer support recovery (public-key escrow, see below)
+- **Payments:** method (cash/transfer/card/QR/other) and printable numbered receipts (internal, not fiscal)
+- **Clinical notes** per session with templates (first interview, SOAP, closing), hidden until "Mostrar"
+- **Session types & fees** (individual/couple/family/online with video link) and a configurable **no-show fee %**
+- **Reminders screen** (today/tomorrow/in 2 days) with an editable WhatsApp template
+- **Week view** with drag-and-drop rescheduling and overlap/holiday/vacation warnings
 - **Settings:** language (`Español (PY)` / `English` / `Italiano`), currency (Guaraníes Gs. / Dólares $), practice data editor, backup, vacations and custom holidays, birthday visibility, sync button (sync is not implemented yet — see [Project status](#project-status--known-limitations))
 - **Help:** built-in FAQ screen (translated per language)
 - **First-run setup:** on first open the app asks for the practice name and professional's name before showing the dashboard
@@ -143,8 +149,8 @@ charges, account statement, payments with invoice status, WhatsApp reminders, en
 (web), weekly/monthly reports, three languages.
 
 Not working or incomplete:
-- **Data is stored unencrypted in the browser** (localStorage). Backups are encrypted, the live data
-  is not — anyone with access to the computer's browser profile can read it. See the roadmap.
+- **Native (Android/iOS) storage is not encrypted** (sqlite); web/desktop data is.
+- **Developer escrow is disabled until a key pair is generated** (`npm run escrow:keygen`).
 - **Sync** is a stub — nothing is queued and "Sync now" does not contact the API.
 - **API/Prisma** schema is out of date (missing session statuses, cancel reasons, birth date, phone,
   calendar exceptions, clinic profile).
@@ -158,25 +164,50 @@ Not working or incomplete:
 
 See [`AGENTS.md`](AGENTS.md) for contributor conventions and the full list.
 
-## Roadmap (suggested next improvements)
+## Security model (web)
 
-Ordered by value for running a practice:
+- A random data key encrypts every table (`consientemente_enc_<table>`). It is stored only wrapped by:
+  the password (PBKDF2-SHA256, 310k iterations), a one-time **recovery code**, and — if configured —
+  the developer's **escrow public key** (RSA-OAEP-3072).
+- **Developer recovery:** run `npm run escrow:keygen` once. It writes the private key to
+  `~/.consientemente-escrow/private-key.jwk` (keep it offline and backed up, never commit it) and the
+  public key to `packages/app/src/config/escrowPublicKey.json` (commit it). A professional who lost both
+  password and recovery code downloads a *recovery request* from the lock screen; after verifying their
+  identity run `npm run escrow:recover -- --request <file>` and send back the support key.
+  Trade-off: whoever holds the private key can decrypt any vault whose device they obtain.
 
-1. **App lock + encrypted local data** — PIN/password on open and auto-lock; encrypt the stored
-   records with a key derived from it. Health data is sensitive; today it is plain in the browser.
-2. **Payment method** (cash / bank transfer) and receipts per payment.
-3. **Clinical progress notes per session** (confidential, behind the app lock), with templates.
-4. **Electronic invoicing (SET — SIFEN / e-Kuatia)**: store timbrado/RUC data and link invoices to
-   payments; the current "invoice issued / pending" flag is a first step.
-5. **Reminders 2.0**: editable message templates and "send reminders for tomorrow" in one place.
-6. **Week / agenda view** with drag-and-drop rescheduling and time-slot conflict warnings.
-7. **Session types and fees** (individual, couple, family, online with video link), and a
-   **no-show fee policy**.
-8. **Financial reports**: monthly income, income per patient, debtors list, IVA/IRP summary for SET.
-9. **Informed consent and intake forms** per patient (signed PDF stored with the record).
-10. **Real cloud sync** (finish the API) so data is shared between phone and computer, then
-    multi-professional practices.
-11. Native backups, persisted language, patient deactivation button, CSV with names and period.
+## Roadmap
+
+Done: app lock + encrypted data, payment method + receipts, clinical notes, reminders 2.0, week view,
+session types + no-show fee, financial reports. Remaining:
+
+1. **Electronic invoicing (SIFEN)** — see below.
+2. **Informed consent and intake forms.**
+3. **Cloud sync** — see below. Then multi-professional practices.
+4. Native encryption (SQLCipher) and backups, persisted language, patient deactivation button.
+
+### How SIFEN e-invoicing would work (point 4)
+
+Paraguay's tax agency (DNIT, formerly SET) runs SIFEN. Each invoice is a *Documento Electrónico*: an XML
+document (per DNIT's technical manual) with the practice's RUC and electronic *timbrado*, identified by a
+44-digit **CDC**, **signed with the professional's qualified digital certificate**, and sent to SIFEN's web
+service, which approves or rejects it. The patient receives the **KuDE** (printable version with a QR code
+to verify it). In the app: store RUC/timbrado/establishment/point of issue in Settings, add the patient's
+RUC/C.I. and name for the invoice, and add a "Facturar" action on paid payments that builds and signs the
+XML, sends it (through the API server, since the certificate and SIFEN calls should not live in the browser),
+saves the CDC and approval status on the payment (replacing today's manual "factura emitida" flag), and
+prints the KuDE. Low-volume professionals can instead use DNIT's free invoicing portal; then the app would
+only record the CDC. *Confirm the current obligation dates and requirements with DNIT or your accountant.*
+
+### How cloud sync would work (point 10)
+
+Every change is written to a local outbox (the existing `sync_queue` idea) with the record id, updatedAt
+and a version. When online, the app pushes the outbox to the API and pulls changes since the last sync.
+To keep health data private, records are **encrypted on the device with the vault key before upload**, so
+the server stores only ciphertext ("zero-knowledge"); a second device joins by unlocking with the same
+password/recovery code. Conflicts: last-write-wins per record, except clinical notes, which keep both
+versions for the professional to merge. Needs: user accounts (login), the API schema brought up to date,
+hosting with backups, and a review of Paraguayan personal-data rules before storing patient data online.
 
 ## Docker (no Node.js required)
 

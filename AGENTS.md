@@ -108,10 +108,18 @@ There is no lint config and no app-level test suite; type-check the app with
 - App: no unit tests; type-check with `npx tsc --noEmit -p packages/app`, then verify in the
   browser with `npm run app:web`. Seed data by writing the `consientemente_*` localStorage keys.
 
+## Encryption & new tables
+
+- Web storage is encrypted (`src/adapters/localStorage/vault.ts`); always go through `readRows`/`writeRows`
+  and call `flushStorage()` before reloading the page. Nothing is readable before unlock.
+- A new table must be added to `BACKUP_TABLES` (core `domain/ports/BackupPort.ts`) and, if older backups
+  lack it, to `OPTIONAL_TABLES` in `backupData.ts`; plus both app adapters.
+- `packages/app/src/config/escrowPublicKey.json` must stay `null` in commits unless it holds the real
+  developer key; never commit a private key (`*private-key*.jwk` is gitignored).
+
 ## Known issues (not yet fixed)
 
-- Live data in localStorage is **not encrypted** (only backups are). Planned: app lock + encrypted
-  storage (see README roadmap).
+- Native sqlite storage is not encrypted (web is).
 - Sync is a stub: nothing writes `sync_queue`; on web "Sync now" only sets a timestamp.
 - Prisma schema lags core: missing `WAITING_CONFIRMATION`/`CONFIRMED`/`NO_SHOW`, `cancelReason`,
   `birthDate`, `phone`, `Payment.sessionId`, calendar exceptions and `ClinicProfile`;
