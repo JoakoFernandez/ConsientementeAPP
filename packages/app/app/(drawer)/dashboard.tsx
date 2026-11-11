@@ -7,6 +7,7 @@ import { useClinicStore } from "../../src/stores/clinicStore";
 import { usePatientStore } from "../../src/stores/patientStore";
 import { useSettingsStore } from "../../src/stores/settingsStore";
 import { upcomingBirthdays } from "../../src/utils/birthdays";
+import { isBackupSupported } from "../../src/utils/backup";
 import { formatDate, isSameDay } from "../../src/utils/date";
 import { formatCurrency } from "../../src/utils/formatters";
 import { t } from "../../src/i18n";
@@ -19,6 +20,9 @@ export default function Dashboard() {
   const { profile } = useClinicStore();
   const { patients, load: loadPatients } = usePatientStore();
   const showBirthdays = useSettingsStore((s) => s.showBirthdays);
+  const lastBackupAt = useSettingsStore((s) => s.lastBackupAt);
+  const daysSinceBackup = lastBackupAt ? Math.floor((Date.now() - new Date(lastBackupAt).getTime()) / 86400000) : null;
+  const needsBackup = isBackupSupported() && (daysSinceBackup === null || daysSinceBackup >= 7);
   const [data, setData] = useState<DashboardData | null>(null);
 
   // Reload every time the screen gains focus so counters reflect changes made elsewhere.
@@ -60,6 +64,16 @@ export default function Dashboard() {
           <Text style={styles.statLabel}>{t("dashboard.collectedToday")}</Text>
         </View>
       </View>
+
+      {needsBackup && (
+        <TouchableOpacity style={styles.backupCard} onPress={() => router.push("/(drawer)/settings")} activeOpacity={0.85}>
+          <Text style={styles.backupTitle}>{t("backup.nudgeTitle")}</Text>
+          <Text style={styles.backupText}>
+            {daysSinceBackup === null ? t("backup.nudgeNever") : t("backup.nudgeOld", { days: daysSinceBackup })}
+          </Text>
+          <Text style={styles.backupAction}>{t("backup.nudgeAction")} →</Text>
+        </TouchableOpacity>
+      )}
 
       {showBirthdays && (
         <View style={styles.birthdayCard}>
@@ -111,6 +125,13 @@ const styles = StyleSheet.create({
   statCard: { flex: 1, borderRadius: radius.md, padding: radius.lg, alignItems: "center", ...cardShadow },
   statNumber: { fontSize: 20, fontWeight: "700", color: colors.text },
   statLabel: { fontSize: 11, color: colors.textSecondary, marginTop: 4, textAlign: "center" },
+  backupCard: {
+    backgroundColor: colors.infoLight, borderRadius: radius.md, padding: radius.lg, marginHorizontal: radius.md,
+    marginBottom: 8, borderLeftWidth: 4, borderLeftColor: colors.info,
+  },
+  backupTitle: { fontSize: 15, fontWeight: "700", color: colors.infoText },
+  backupText: { fontSize: 13, color: colors.text, marginTop: 4 },
+  backupAction: { fontSize: 13, fontWeight: "700", color: colors.infoText, marginTop: 6 },
   birthdayCard: {
     backgroundColor: colors.surface, borderRadius: radius.md, padding: radius.lg, marginHorizontal: radius.md,
     marginBottom: 8, borderLeftWidth: 4, borderLeftColor: colors.warning, ...cardShadow,

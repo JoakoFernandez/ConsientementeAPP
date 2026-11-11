@@ -5,7 +5,8 @@ import { useSettingsStore, Currency } from "../../src/stores/settingsStore";
 import { useClinicStore } from "../../src/stores/clinicStore";
 import { useCalendarExceptionStore } from "../../src/stores/calendarExceptionStore";
 import { removeDayOff } from "../../src/utils/dayOff";
-import { askConfirm } from "../../src/utils/alert";
+import { askConfirm, showAlert } from "../../src/utils/alert";
+import { exportEncryptedBackup, isBackupSupported, openEncryptedBackup, pickBackupFile } from "../../src/utils/backup";
 import { formatDate, fromDateKey } from "../../src/utils/date";
 import { CalendarException } from "@consientemente/core";
 import { setLanguage, getLanguage, t, Language } from "../../src/i18n";
@@ -14,7 +15,11 @@ import { colors, radius, cardShadow } from "../../src/theme";
 
 export default function Settings() {
   const { lastSync, syncing, syncNow, getStatus } = useSyncStore();
-  const { currency, setCurrency, showBirthdays, setShowBirthdays } = useSettingsStore();
+  const { currency, setCurrency, showBirthdays, setShowBirthdays, lastBackupAt, setLastBackupAt } = useSettingsStore();
+  const [backupPassword, setBackupPassword] = useState("");
+  const [backupPassword2, setBackupPassword2] = useState("");
+  const [backupBusy, setBackupBusy] = useState(false);
+  const backupSupported = isBackupSupported();
   const { profile, save } = useClinicStore();
   const { exceptions, load: loadExceptions } = useCalendarExceptionStore();
   const [lang, setLang] = useState<Language>(getLanguage());
@@ -22,6 +27,48 @@ export default function Settings() {
   const [psychologistName, setPsychologistName] = useState(profile?.psychologistName ?? "");
 
   useEffect(() => { getStatus(); loadExceptions(); }, []);
+
+  async function handleExportBackup() {
+    if (backupPassword.length < 8) return showAlert(t("common.error"), t("backup.tooShort"));
+    if (backupPassword !== backupPassword2) return showAlert(t("common.error"), t("backup.mismatch"));
+    setBackupBusy(true);
+    try {
+      const file = await exportEncryptedBackup(backupPassword);
+      setLastBackupAt(new Date().toISOString());
+      setBackupPassword("");
+      setBackupPassword2("");
+      showAlert(t("backup.title"), t("backup.exported", { file }));
+    } catch (e: any) {
+      showAlert(t("common.error"), e?.message || String(e));
+    } finally {
+      setBackupBusy(false);
+    }
+  }
+
+  async function handleRestoreBackup() {
+    if (backupPassword.length < 8) return showAlert(t("common.error"), t("backup.tooShort"));
+    const fileText = await pickBackupFile();
+    if (!fileText) return;
+    setBackupBusy(true);
+    try {
+      const backup = await openEncryptedBackup(fileText, backupPassword);
+      const ok = await askConfirm(
+        t("backup.restore"),
+        t("backup.restoreConfirm", { date: backup.exportedAt.toLocaleString(), ...backup.counts }),
+        t("common.confirm"),
+        t("common.cancel")
+      );
+      if (!ok) return;
+      await backup.restore();
+      showAlert(t("backup.title"), t("backup.restored"));
+      window.location.reload();
+    } catch (e: any) {
+      const msg = e?.message === "WRONG_PASSWORD" ? t("backup.wrongPassword") : t("backup.notABackup");
+      showAlert(t("common.error"), msg);
+    } finally {
+      setBackupBusy(false);
+    }
+  }
 
   async function handleRemoveException(e: CalendarException) {
     const ok = await askConfirm(t(`dayOff.kind${e.kind}`), t("dayOff.settingsRemoveConfirm"), t("common.confirm"), t("common.cancel"));
@@ -66,6 +113,48 @@ export default function Settings() {
         <TouchableOpacity style={styles.saveBtn} onPress={handleSaveClinic}>
           <Text style={styles.saveBtnText}>{t("common.save")}</Text>
         </TouchableOpacity>
+      </View>
+
+      <View style={styles.section}>
+        <Text style={styles.sectionTitle}>{t("backup.title")}</Text>
+        <Text style={styles.syncLabel}>{t("backup.explain")}</Text>
+        <Text style={[styles.infoText, { marginTop: 8 }]}>
+          {lastBackupAt ? t("backup.lastBackup", { date: new Date(lastBackupAt).toLocaleString() }) : t("backup.never")}
+        </Text>
+        {backupSupported ? (
+          <>
+            <Text style={styles.label}>{t("backup.password")}</Text>
+            <TextInput
+              style={styles.input}
+              value={backupPassword}
+              onChangeText={setBackupPassword}
+              secureTextEntry
+              autoComplete="new-password"
+              placeholder="••••••••"
+              placeholderTextColor={colors.textMuted}
+            />
+            <Text style={styles.label}>{t("backup.passwordConfirm")}</Text>
+            <TextInput
+              style={styles.input}
+              value={backupPassword2}
+              onChangeText={setBackupPassword2}
+              secureTextEntry
+              autoComplete="new-password"
+              placeholder="••••••••"
+              placeholderTextColor={colors.textMuted}
+            />
+            <View style={[styles.langRow, { marginTop: 12 }]}>
+              <TouchableOpacity style={[styles.langBtn, styles.langActive]} onPress={handleExportBackup} disabled={backupBusy}>
+                <Text style={[styles.langText, styles.langTextActive]}>{backupBusy ? t("backup.working") : t("backup.export")}</Text>
+              </TouchableOpacity>
+              <TouchableOpacity style={styles.langBtn} onPress={handleRestoreBackup} disabled={backupBusy}>
+                <Text style={styles.langText}>{t("backup.restore")}</Text>
+              </TouchableOpacity>
+            </View>
+          </>
+        ) : (
+          <Text style={styles.syncLabel}>{t("backup.webOnly")}</Text>
+        )}
       </View>
 
       <View style={styles.section}>

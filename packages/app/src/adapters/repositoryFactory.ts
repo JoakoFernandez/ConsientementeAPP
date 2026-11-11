@@ -5,6 +5,7 @@ import {
   PaymentRepository,
   ClinicProfileRepository,
   CalendarExceptionRepository,
+  BackupPort,
 } from "@consientemente/core";
 import { SqlitePatientRepository } from "./sqlite/SqlitePatientRepository";
 import { SqliteSessionRepository } from "./sqlite/SqliteSessionRepository";
@@ -16,6 +17,7 @@ import { LocalStoragePaymentRepository } from "./localStorage/LocalStoragePaymen
 import { LocalStorageClinicProfileRepository } from "./localStorage/LocalStorageClinicProfileRepository";
 import { SqliteCalendarExceptionRepository } from "./sqlite/SqliteCalendarExceptionRepository";
 import { LocalStorageCalendarExceptionRepository } from "./localStorage/LocalStorageCalendarExceptionRepository";
+import { LocalStorageBackupAdapter } from "./localStorage/LocalStorageBackupAdapter";
 
 export const isWeb = Platform.OS === "web";
 
@@ -37,4 +39,9 @@ export function createClinicProfileRepository(): ClinicProfileRepository {
 
 export function createCalendarExceptionRepository(): CalendarExceptionRepository {
   return isWeb ? new LocalStorageCalendarExceptionRepository() : new SqliteCalendarExceptionRepository();
+}
+
+/** Backups are web-only for now (native lacks WebCrypto and a file picker); null on native. */
+export function createBackupPort(): BackupPort | null {
+  return isWeb ? new LocalStorageBackupAdapter() : null;
 }

@@ -1,0 +1,91 @@
+// Password-based encryption of backup files with WebCrypto:
+// PBKDF2-SHA256 (310 000 iterations, random 16-byte salt) -> AES-256-GCM (random 12-byte IV).
+// The header is bound as GCM additional data, so tampering with it also fails decryption.
+// The password is never stored; without it the file cannot be read.
+
+export const ENCRYPTED_FORMAT = "consientemente-backup-encrypted";
+const VERSION = 1;
+const ITERATIONS = 310_000;
+
+interface EncryptedFile {
+  format: typeof ENCRYPTED_FORMAT;
+  version: number;
+  kdf: { name: "PBKDF2"; hash: "SHA-256"; iterations: number; salt: string };
+  cipher: { name: "AES-GCM"; iv: string };
+  data: string;
+}
+
+export function isCryptoAvailable(): boolean {
+  return typeof globalThis.crypto?.subtle?.importKey === "function";
+}
+
+function toBase64(bytes: Uint8Array): string {
+  let binary = "";
+  for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(binary);
+}
+
+function fromBase64(text: string): Uint8Array<ArrayBuffer> {
+  const binary = atob(text);
+  const bytes = new Uint8Array(new ArrayBuffer(binary.length));
+  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+  return bytes;
+}
+
+async function deriveKey(password: string, salt: Uint8Array<ArrayBuffer>, iterations: number): Promise<CryptoKey> {
+  const material = await crypto.subtle.importKey("raw", new TextEncoder().encode(password), "PBKDF2", false, ["deriveKey"]);
+  return crypto.subtle.deriveKey(
+    { name: "PBKDF2", hash: "SHA-256", salt, iterations },
+    material,
+    { name: "AES-GCM", length: 256 },
+    false,
+    ["encrypt", "decrypt"]
+  );
+}
+
+function additionalData(format: string, version: number, iterations: number): Uint8Array<ArrayBuffer> {
+  return new TextEncoder().encode(`${format}|${version}|${iterations}`);
+}
+
+export async function encryptText(plain: string, password: string): Promise<string> {
+  const salt = crypto.getRandomValues(new Uint8Array(16));
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const key = await deriveKey(password, salt, ITERATIONS);
+  const cipher = await crypto.subtle.encrypt(
+    { name: "AES-GCM", iv, additionalData: additionalData(ENCRYPTED_FORMAT, VERSION, ITERATIONS) },
+    key,
+    new TextEncoder().encode(plain)
+  );
+  const file: EncryptedFile = {
+    format: ENCRYPTED_FORMAT,
+    version: VERSION,
+    kdf: { name: "PBKDF2", hash: "SHA-256", iterations: ITERATIONS, salt: toBase64(salt) },
+    cipher: { name: "AES-GCM", iv: toBase64(iv) },
+    data: toBase64(new Uint8Array(cipher)),
+  };
+  return JSON.stringify(file);
+}
+
+/** Throws "WRONG_PASSWORD" when the password is wrong or the file was altered, "NOT_A_BACKUP" otherwise. */
+export async function decryptText(fileText: string, password: string): Promise<string> {
+  let file: EncryptedFile;
+  try {
+    file = JSON.parse(fileText);
+  } catch {
+    throw new Error("NOT_A_BACKUP");
+  }
+  if (file?.format !== ENCRYPTED_FORMAT || file.version !== VERSION || !file.kdf?.salt || !file.cipher?.iv) {
+    throw new Error("NOT_A_BACKUP");
+  }
+  try {
+    const key = await deriveKey(password, fromBase64(file.kdf.salt), file.kdf.iterations);
+    const plain = await crypto.subtle.decrypt(
+      { name: "AES-GCM", iv: fromBase64(file.cipher.iv), additionalData: additionalData(file.format, file.version, file.kdf.iterations) },
+      key,
+      fromBase64(file.data)
+    );
+    return new TextDecoder().decode(plain);
+  } catch {
+    throw new Error("WRONG_PASSWORD");
+  }
+}
