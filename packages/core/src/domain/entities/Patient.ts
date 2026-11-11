@@ -20,6 +20,8 @@ export interface Patient {
   bankAccounts: BankAccount[];
   ageCategory: PatientAgeCategory;
   age: number;
+  /** Local "YYYY-MM-DD"; when set, age and ageCategory are derived from it. */
+  birthDate: string | null;
   parentsNames: string;
   regularSchedules: RegularSchedule[];
   paymentFrequency: PaymentFrequency;

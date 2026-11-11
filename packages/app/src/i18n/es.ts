@@ -60,6 +60,11 @@ export const es = {
     noSchedule: "Sin horario regular",
     paymentLabel: "Pago",
     requiredFields: "DNI, nombre y edad son obligatorios",
+    birthDate: "Fecha de nacimiento",
+    birthDateHint: "Opcional. Con la fecha, la edad y menor/mayor se calculan solos.",
+    invalidBirthDate: "La fecha de nacimiento no es válida (DD/MM/AAAA, no puede ser futura).",
+    ageAuto: "Calculada desde la fecha de nacimiento",
+    yearsOld: "{age} años",
   },
   weekday: {
     monday: "Lunes", tuesday: "Martes", wednesday: "Miércoles", thursday: "Jueves",
@@ -266,5 +271,15 @@ export const es = {
     kindEXTRA_HOLIDAY: "Feriado agregado",
     kindWORKING_DAY: "Feriado trabajado",
     settingsRemoveConfirm: "¿Eliminar? Las sesiones afectadas vuelven a su estado según el calendario (se reactivan o se cancelan por feriado).",
+  },
+  birthday: {
+    title: "Cumpleaños",
+    turns: "cumple {age}",
+    weekTitle: "Cumpleaños de la semana",
+    none: "No hay cumpleaños en los próximos 7 días.",
+    today: "¡Hoy!",
+    show: "Mostrar cumpleaños en el calendario y el inicio",
+    shown: "Visibles",
+    hidden: "Ocultos",
   },
 };

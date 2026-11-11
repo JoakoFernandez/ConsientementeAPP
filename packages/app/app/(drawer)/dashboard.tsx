@@ -4,6 +4,10 @@ import { useRouter, useFocusEffect } from "expo-router";
 import { GetDashboardData, DashboardData } from "@consientemente/core";
 import { createPaymentRepository, createSessionRepository } from "../../src/adapters/repositoryFactory";
 import { useClinicStore } from "../../src/stores/clinicStore";
+import { usePatientStore } from "../../src/stores/patientStore";
+import { useSettingsStore } from "../../src/stores/settingsStore";
+import { upcomingBirthdays } from "../../src/utils/birthdays";
+import { formatDate, isSameDay } from "../../src/utils/date";
 import { formatCurrency } from "../../src/utils/formatters";
 import { t } from "../../src/i18n";
 import { colors, radius, cardShadow } from "../../src/theme";
@@ -13,12 +17,15 @@ const dashboardUseCase = new GetDashboardData(createPaymentRepository(), createS
 export default function Dashboard() {
   const router = useRouter();
   const { profile } = useClinicStore();
+  const { patients, load: loadPatients } = usePatientStore();
+  const showBirthdays = useSettingsStore((s) => s.showBirthdays);
   const [data, setData] = useState<DashboardData | null>(null);
 
   // Reload every time the screen gains focus so counters reflect changes made elsewhere.
   useFocusEffect(
     useCallback(() => {
       dashboardUseCase.execute().then(setData);
+      loadPatients();
     }, [])
   );
 
@@ -54,6 +61,22 @@ export default function Dashboard() {
         </View>
       </View>
 
+      {showBirthdays && (
+        <View style={styles.birthdayCard}>
+          <Text style={styles.birthdayTitle}>🎂 {t("birthday.weekTitle")}</Text>
+          {upcomingBirthdays(patients, new Date()).length === 0 ? (
+            <Text style={styles.birthdayEmpty}>{t("birthday.none")}</Text>
+          ) : (
+            upcomingBirthdays(patients, new Date()).map((b) => (
+              <Text key={b.patient.id} style={styles.birthdayItem}>
+                {isSameDay(b.date, new Date()) ? `${t("birthday.today")} ` : `${formatDate(b.date)} · `}
+                {b.patient.name} — {t("birthday.turns", { age: b.turns })}
+              </Text>
+            ))
+          )}
+        </View>
+      )}
+
       <Text style={styles.sectionTitle}>{t("dashboard.quickActions")}</Text>
       <View style={styles.grid}>
         <ActionButton icon="+" label={t("dashboard.newPatient")} onPress={() => router.push("/(drawer)/patients/new")} />
@@ -88,6 +111,13 @@ const styles = StyleSheet.create({
   statCard: { flex: 1, borderRadius: radius.md, padding: radius.lg, alignItems: "center", ...cardShadow },
   statNumber: { fontSize: 20, fontWeight: "700", color: colors.text },
   statLabel: { fontSize: 11, color: colors.textSecondary, marginTop: 4, textAlign: "center" },
+  birthdayCard: {
+    backgroundColor: colors.surface, borderRadius: radius.md, padding: radius.lg, marginHorizontal: radius.md,
+    marginBottom: 8, borderLeftWidth: 4, borderLeftColor: colors.warning, ...cardShadow,
+  },
+  birthdayTitle: { fontSize: 15, fontWeight: "700", color: colors.text, marginBottom: 6 },
+  birthdayEmpty: { fontSize: 13, color: colors.textMuted, fontStyle: "italic" },
+  birthdayItem: { fontSize: 14, color: colors.text, marginTop: 2 },
   sectionTitle: { fontSize: 16, fontWeight: "700", color: colors.text, marginLeft: radius.lg, marginTop: 8, marginBottom: 8 },
   grid: { flexDirection: "row", flexWrap: "wrap", paddingHorizontal: radius.md, gap: 10, marginBottom: 20 },
   actionBtn: {

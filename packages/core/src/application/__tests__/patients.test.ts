@@ -122,6 +122,35 @@ describe("RegisterPatient", () => {
   });
 });
 
+describe("birth date", () => {
+  it("derives age and minor category from the birth date", async () => {
+    const repo = createMockRepo();
+    const twelveYearsAgo = new Date();
+    twelveYearsAgo.setFullYear(twelveYearsAgo.getFullYear() - 12);
+    twelveYearsAgo.setDate(twelveYearsAgo.getDate() - 1);
+    const key = `${twelveYearsAgo.getFullYear()}-${String(twelveYearsAgo.getMonth() + 1).padStart(2, "0")}-${String(twelveYearsAgo.getDate()).padStart(2, "0")}`;
+    const patient = await new RegisterPatient(repo).execute({ ...validInput, birthDate: key });
+    expect(patient.birthDate).toBe(key);
+    expect(patient.age).toBe(12);
+    expect(patient.ageCategory).toBe(PatientAgeCategory.MINOR);
+  });
+
+  it("keeps the typed age when there is no birth date", async () => {
+    const patient = await new RegisterPatient(createMockRepo()).execute(validInput);
+    expect(patient.birthDate).toBeNull();
+    expect(patient.age).toBe(30);
+  });
+
+  it("rejects a future birth date and recomputes on update", async () => {
+    const repo = createMockRepo();
+    await expect(new RegisterPatient(repo).execute({ ...validInput, birthDate: "2999-01-01" })).rejects.toThrow("Invalid birth date");
+    const p = await new RegisterPatient(repo).execute(validInput);
+    const updated = await new UpdatePatient(repo).execute({ id: p.id, data: { birthDate: "1950-06-15" } });
+    expect(updated.age).toBeGreaterThanOrEqual(75);
+    expect(updated.ageCategory).toBe(PatientAgeCategory.ADULT);
+  });
+});
+
 describe("UpdatePatient", () => {
   it("updates existing patient fields", async () => {
     const repo = createMockRepo();

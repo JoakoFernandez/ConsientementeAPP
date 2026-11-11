@@ -23,6 +23,8 @@ import {
 } from "../../src/utils/holidays";
 import { regularSlotsOn, slotDate, slotKey, DEFAULT_SESSION_DURATION } from "../../src/utils/schedule";
 import { markWorkingDay, removeDayOff } from "../../src/utils/dayOff";
+import { birthdayKeysInRange, birthdaysOn } from "../../src/utils/birthdays";
+import { useSettingsStore } from "../../src/stores/settingsStore";
 import { colors, radius } from "../../src/theme";
 
 export default function Calendar() {
@@ -31,6 +33,7 @@ export default function Calendar() {
   const { patients, load: loadPatients } = usePatientStore();
   // Subscribing to `exceptions` re-renders the calendar when vacations/holiday changes are edited.
   const { exceptions, load: loadExceptions } = useCalendarExceptionStore();
+  const showBirthdays = useSettingsStore((s) => s.showBirthdays);
   const [loading, setLoading] = useState(true);
   const [showSessionModal, setShowSessionModal] = useState(false);
   const [timeOffMode, setTimeOffMode] = useState<TimeOffMode | null>(null);
@@ -108,6 +111,9 @@ export default function Calendar() {
       .filter((e) => e.kind === CalendarExceptionKind.VACATION)
       .flatMap((e) => eachDateKey(e.startDate, e.endDate))
   );
+
+  const birthdayDays = showBirthdays ? birthdayKeysInRange(monthStart, nextMonthStart, patients) : new Set<string>();
+  const selectedBirthdays = showBirthdays ? birthdaysOn(selectedDate, patients) : [];
 
   // Day plan: active sessions plus those cancelled by a holiday/vacation; removed ones stay hidden.
   const isShownInDayPlan = (s: Session) =>
@@ -239,6 +245,7 @@ export default function Calendar() {
             sessionDates={monthSessionDates}
             holidays={holidays}
             vacationDays={vacationDays}
+            birthdayDays={birthdayDays}
           />
           <ScrollView style={styles.detailScroll}>
             <DateDetailPanel
@@ -253,6 +260,7 @@ export default function Calendar() {
               }
               workingDayNote={workingDayOverride && nationalHoliday ? t("dayOff.workingDayBadge", { name: nationalHoliday.name }) : null}
               dayActions={dayActions}
+              birthdays={selectedBirthdays}
               onAddPatient={addPatient}
               onNewSession={() => setShowSessionModal(true)}
               onRemovePatient={(s) => setStatus(s.id, SessionStatus.CANCELLED, CancelReason.REMOVED)}

@@ -29,6 +29,7 @@ async function migrateDatabase(database: SQLite.SQLiteDatabase): Promise<void> {
   await ensureColumn(database, "patients", "regularTime", "TEXT");
   await ensureColumn(database, "payments", "invoiceStatus", "TEXT DEFAULT 'PENDING'");
   await ensureColumn(database, "sessions", "cancelReason", "TEXT");
+  await ensureColumn(database, "patients", "birthDate", "TEXT");
 }
 
 async function initializeDatabase(database: SQLite.SQLiteDatabase): Promise<void> {
@@ -41,6 +42,7 @@ async function initializeDatabase(database: SQLite.SQLiteDatabase): Promise<void
       bankAccounts TEXT,
       ageCategory TEXT NOT NULL,
       age INTEGER NOT NULL,
+      birthDate TEXT,
       parentsNames TEXT NOT NULL,
       regularWeekDay TEXT,
       regularTime TEXT,

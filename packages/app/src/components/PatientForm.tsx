@@ -1,9 +1,21 @@
 import React, { useState } from "react";
 import { View, Text, TextInput, TouchableOpacity, ScrollView, StyleSheet } from "react-native";
-import { Patient, PaymentFrequency, PatientAgeCategory, WeekDay, RegularSchedule, BankAccount } from "@consientemente/core";
+import {
+  Patient,
+  PaymentFrequency,
+  PatientAgeCategory,
+  WeekDay,
+  RegularSchedule,
+  BankAccount,
+  ageOn,
+  ageCategoryFor,
+  fromDateKey,
+  toDateKey,
+} from "@consientemente/core";
 import { t } from "../i18n";
 import { showAlert } from "../utils/alert";
 import { currencySymbol, getWeekDayLabel, parseAmount } from "../utils/formatters";
+import { parseDateText, toDateText } from "../utils/date";
 import { colors, radius, cardShadow } from "../theme";
 
 export interface PatientFormData {
@@ -12,6 +24,7 @@ export interface PatientFormData {
   bankAccounts: BankAccount[];
   ageCategory: PatientAgeCategory;
   age: number;
+  birthDate: string | null;
   parentsNames: string;
   regularSchedules: RegularSchedule[];
   paymentFrequency: PaymentFrequency;
@@ -34,6 +47,14 @@ export function PatientForm({ initial, onSubmit }: PatientFormProps) {
   );
   const [ageCategory, setAgeCategory] = useState<PatientAgeCategory>(initial?.ageCategory ?? PatientAgeCategory.ADULT);
   const [age, setAge] = useState(initial ? String(initial.age) : "");
+  const [birthText, setBirthText] = useState(
+    initial?.birthDate && fromDateKey(initial.birthDate) ? toDateText(fromDateKey(initial.birthDate)!) : ""
+  );
+  // With a valid birth date, age and minor/adult are derived and locked.
+  const birthDay = parseDateText(birthText);
+  const autoAge = birthDay ? ageOn(toDateKey(birthDay), new Date()) : null;
+  const effectiveAge = autoAge !== null ? String(autoAge) : age;
+  const effectiveCategory = autoAge !== null ? ageCategoryFor(autoAge) : ageCategory;
   const [parentsNames, setParentsNames] = useState(initial?.parentsNames ?? "");
   const [schedules, setSchedules] = useState<RegularSchedule[]>(
     initial?.regularSchedules?.length ? initial.regularSchedules : []
@@ -72,8 +93,9 @@ export function PatientForm({ initial, onSubmit }: PatientFormProps) {
     if (!dniValue || !name.trim()) return t("patient.requiredFields");
     if (!/^\d+$/.test(dniValue)) return t("patient.invalidDni");
 
-    const ageNum = parseInt(age, 10);
-    if (!age || Number.isNaN(ageNum)) return t("patient.invalidAge");
+    if (birthText.trim() !== "" && autoAge === null) return t("patient.invalidBirthDate");
+    const ageNum = parseInt(effectiveAge, 10);
+    if (!effectiveAge || Number.isNaN(ageNum)) return t("patient.invalidAge");
     if (ageNum < 0 || ageNum > 120) return t("patient.invalidAge");
 
     const amountNum = parseAmount(paymentAmount);
@@ -104,8 +126,9 @@ export function PatientForm({ initial, onSubmit }: PatientFormProps) {
         dni: dni.trim(),
         name: name.trim(),
         bankAccounts: banks.filter((b) => b.bankName.trim() !== "" || b.alias.trim() !== "" || b.accountNumber.trim() !== ""),
-        ageCategory,
-        age: parseInt(age, 10),
+        ageCategory: effectiveCategory,
+        age: parseInt(effectiveAge, 10),
+        birthDate: birthDay && autoAge !== null ? toDateKey(birthDay) : null,
         parentsNames,
         regularSchedules: schedules.filter((s) => s.time.trim() !== ""),
         paymentFrequency,
@@ -147,20 +170,40 @@ export function PatientForm({ initial, onSubmit }: PatientFormProps) {
         <Text style={styles.addSectionText}>✚ {t("patient.addBankAccount")}</Text>
       </TouchableOpacity>
 
+      <Text style={styles.label}>{t("patient.birthDate")}</Text>
+      <TextInput
+        style={styles.input}
+        value={birthText}
+        onChangeText={(v) => setBirthText(v.replace(/[^\d/]/g, ""))}
+        placeholder="DD/MM/AAAA"
+        placeholderTextColor={colors.textMuted}
+      />
+      <Text style={styles.hint}>{t("patient.birthDateHint")}</Text>
+
       <Text style={styles.label}>{t("patient.ageCategory")}</Text>
       <View style={styles.toggleRow}>
         <TouchableOpacity
-          style={[styles.toggleBtn, ageCategory === PatientAgeCategory.MINOR && styles.toggleActive]}
+          style={[styles.toggleBtn, effectiveCategory === PatientAgeCategory.MINOR && styles.toggleActive]}
           onPress={() => setAgeCategory(PatientAgeCategory.MINOR)}
-        ><Text style={[styles.toggleText, ageCategory === PatientAgeCategory.MINOR && styles.toggleTextActive]}>{t("patient.minor")}</Text></TouchableOpacity>
+          disabled={autoAge !== null}
+        ><Text style={[styles.toggleText, effectiveCategory === PatientAgeCategory.MINOR && styles.toggleTextActive]}>{t("patient.minor")}</Text></TouchableOpacity>
         <TouchableOpacity
-          style={[styles.toggleBtn, ageCategory === PatientAgeCategory.ADULT && styles.toggleActive]}
+          style={[styles.toggleBtn, effectiveCategory === PatientAgeCategory.ADULT && styles.toggleActive]}
           onPress={() => setAgeCategory(PatientAgeCategory.ADULT)}
-        ><Text style={[styles.toggleText, ageCategory === PatientAgeCategory.ADULT && styles.toggleTextActive]}>{t("patient.adult")}</Text></TouchableOpacity>
+          disabled={autoAge !== null}
+        ><Text style={[styles.toggleText, effectiveCategory === PatientAgeCategory.ADULT && styles.toggleTextActive]}>{t("patient.adult")}</Text></TouchableOpacity>
       </View>
 
       <Text style={styles.label}>{t("patient.age")} *</Text>
-      <TextInput style={styles.input} value={age} onChangeText={(v) => setAge(v.replace(/[^\d]/g, ""))} keyboardType="numeric" placeholderTextColor={colors.textMuted} />
+      <TextInput
+        style={[styles.input, autoAge !== null && styles.inputLocked]}
+        value={effectiveAge}
+        onChangeText={(v) => setAge(v.replace(/[^\d]/g, ""))}
+        editable={autoAge === null}
+        keyboardType="numeric"
+        placeholderTextColor={colors.textMuted}
+      />
+      {autoAge !== null && <Text style={styles.hint}>{t("patient.ageAuto")}</Text>}
 
       <Text style={styles.label}>{t("patient.parentsNames")}</Text>
       <TextInput style={styles.input} value={parentsNames} onChangeText={setParentsNames} placeholder="Padre y Madre" placeholderTextColor={colors.textMuted} />
@@ -225,6 +268,7 @@ export function PatientForm({ initial, onSubmit }: PatientFormProps) {
 }
 
 const styles = StyleSheet.create({
+  inputLocked: { opacity: 0.7 },
   container: { flex: 1, backgroundColor: colors.surface, padding: radius.lg },
   label: { fontSize: 14, fontWeight: "600", color: colors.textSecondary, marginTop: radius.md, marginBottom: 4 },
   subLabel: { fontSize: 12, fontWeight: "600", color: colors.textMuted, marginTop: 6, marginBottom: 2 },

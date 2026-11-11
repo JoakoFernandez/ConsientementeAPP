@@ -2,6 +2,7 @@ import React, { useMemo, useState } from "react";
 import { View, Text, StyleSheet, TouchableOpacity } from "react-native";
 import { Session, Patient, SessionStatus, CancelReason } from "@consientemente/core";
 import { formatTime, formatDate } from "../utils/date";
+import { BirthdayInfo } from "../utils/birthdays";
 import { t } from "../i18n";
 import { colors, radius, cardShadow } from "../theme";
 
@@ -22,6 +23,8 @@ interface DayPlanPanelProps {
   /** Shown when a national holiday was marked as working day. */
   workingDayNote?: string | null;
   dayActions: DayAction[];
+  /** Empty when birthdays are hidden in Settings. */
+  birthdays: BirthdayInfo[];
   onAddPatient: (patient: Patient, time?: string) => void;
   onNewSession: () => void;
   onRemovePatient: (session: Session) => void;
@@ -37,6 +40,7 @@ export function DateDetailPanel({
   vacation,
   workingDayNote,
   dayActions,
+  birthdays,
   onAddPatient,
   onNewSession,
   onRemovePatient,
@@ -115,6 +119,16 @@ export function DateDetailPanel({
           <Text style={styles.workingBadgeText}>{workingDayNote}</Text>
         </View>
       ) : null}
+      {birthdays.length > 0 && (
+        <View style={styles.birthdayBox}>
+          <Text style={styles.birthdayTitle}>🎂 {t("birthday.title")}</Text>
+          {birthdays.map((b) => (
+            <Text key={b.patient.id} style={styles.birthdayItem}>
+              {b.patient.name} — {t("birthday.turns", { age: b.turns })}
+            </Text>
+          ))}
+        </View>
+      )}
       {dayActions.length > 0 && (
         <View style={styles.dayActionRow}>
           {dayActions.map((a) => (
@@ -235,6 +249,15 @@ const styles = StyleSheet.create({
     alignSelf: "flex-start",
   },
   workingBadgeText: { color: colors.successText, fontSize: 13, fontWeight: "600" },
+  birthdayBox: {
+    backgroundColor: colors.warningLight,
+    borderRadius: radius.sm,
+    paddingHorizontal: radius.md,
+    paddingVertical: 8,
+    marginBottom: radius.md,
+  },
+  birthdayTitle: { color: colors.warningText, fontSize: 13, fontWeight: "700" },
+  birthdayItem: { color: colors.text, fontSize: 13, marginTop: 2 },
   dayActionRow: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginBottom: radius.md },
   dayActionBtn: {
     borderWidth: 1,

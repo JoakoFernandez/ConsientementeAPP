@@ -6,7 +6,8 @@ import { useSessionStore } from "../../../src/stores/sessionStore";
 import { usePaymentStore } from "../../../src/stores/paymentStore";
 import { SessionFormModal } from "../../../src/components/SessionFormModal";
 import { formatCurrency, getFrequencyLabel, getStatusColor, getStatusLabel, getInvoiceLabel, getWeekDayLabel } from "../../../src/utils/formatters";
-import { formatDate, formatTime } from "../../../src/utils/date";
+import { formatDate, formatTime, fromDateKey } from "../../../src/utils/date";
+import { displayAge } from "../../../src/utils/birthdays";
 import { t } from "../../../src/i18n";
 import { colors, radius, cardShadow } from "../../../src/theme";
 
@@ -91,10 +92,13 @@ export default function PatientDetail() {
         <View style={styles.badgeRow}>
           <View style={[styles.badge, patient.ageCategory === "MINOR" ? styles.minorBadge : styles.adultBadge]}>
             <Text style={[styles.badgeText, patient.ageCategory === "MINOR" ? styles.minorText : styles.adultText]}>
-              {patient.ageCategory === "MINOR" ? t("patient.minor") : t("patient.adult")} · {patient.age} años
+              {patient.ageCategory === "MINOR" ? t("patient.minor") : t("patient.adult")} · {t("patient.yearsOld", { age: displayAge(patient) })}
             </Text>
           </View>
         </View>
+        {patient.birthDate && fromDateKey(patient.birthDate) ? (
+          <Text style={styles.info}>{t("patient.birthDate")}: {formatDate(fromDateKey(patient.birthDate)!)}</Text>
+        ) : null}
         {patient.parentsNames && <Text style={styles.parents}>{t("patient.parentsNames")}: {patient.parentsNames}</Text>}
         {patient.bankAccounts?.length ? (
           <View style={styles.bankList}>
@@ -109,7 +113,7 @@ export default function PatientDetail() {
           <View style={styles.scheduleList}>
             {patient.regularSchedules.map((s: any, i: number) => (
               <Text key={i} style={styles.info}>
-                {t("patient.regularSchedule")}: {getWeekDayLabel(s.weekDay)} a las {s.time}
+                {t("patient.regularSchedule")}: {getWeekDayLabel(s.weekDay)} {s.time}
               </Text>
             ))}
           </View>

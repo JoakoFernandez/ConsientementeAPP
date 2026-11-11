@@ -60,6 +60,11 @@ export const en = {
     noSchedule: "No regular schedule",
     paymentLabel: "Payment",
     requiredFields: "ID, name and age are required",
+    birthDate: "Date of birth",
+    birthDateHint: "Optional. With it, age and minor/adult are calculated automatically.",
+    invalidBirthDate: "Invalid date of birth (DD/MM/YYYY, cannot be in the future).",
+    ageAuto: "Calculated from the date of birth",
+    yearsOld: "{age} years old",
   },
   weekday: {
     monday: "Monday", tuesday: "Tuesday", wednesday: "Wednesday", thursday: "Thursday",
@@ -266,5 +271,15 @@ export const en = {
     kindEXTRA_HOLIDAY: "Added holiday",
     kindWORKING_DAY: "Holiday as working day",
     settingsRemoveConfirm: "Delete it? Affected sessions follow the calendar again (reactivated, or cancelled for a holiday).",
+  },
+  birthday: {
+    title: "Birthdays",
+    turns: "turns {age}",
+    weekTitle: "Birthdays this week",
+    none: "No birthdays in the next 7 days.",
+    today: "Today!",
+    show: "Show birthdays in the calendar and dashboard",
+    shown: "Shown",
+    hidden: "Hidden",
   },
 };

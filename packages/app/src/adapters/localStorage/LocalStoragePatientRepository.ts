@@ -11,6 +11,7 @@ interface PatientRow {
   bankAccount?: string | null;
   ageCategory: string;
   age: number;
+  birthDate?: string | null;
   parentsNames: string;
   regularSchedules: string | null;
   regularWeekDay?: string | null;
@@ -49,6 +50,7 @@ export class LocalStoragePatientRepository implements PatientRepository {
       bankAccounts: JSON.stringify(patient.bankAccounts),
       ageCategory: patient.ageCategory,
       age: patient.age,
+      birthDate: patient.birthDate,
       parentsNames: patient.parentsNames,
       regularSchedules: JSON.stringify(patient.regularSchedules),
       paymentFrequency: patient.paymentFrequency,
@@ -108,6 +110,7 @@ export class LocalStoragePatientRepository implements PatientRepository {
       bankAccounts: this.parseBankAccounts(row),
       ageCategory: row.ageCategory as any,
       age: row.age,
+      birthDate: row.birthDate ?? null,
       parentsNames: row.parentsNames,
       regularSchedules: this.parseSchedules(row),
       paymentFrequency: row.paymentFrequency as any,

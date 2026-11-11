@@ -26,7 +26,7 @@ export class SqlitePatientRepository implements PatientRepository {
     const db = await getDatabase();
     const existing = await this.findById(patient.id);
     const cols = [
-      "id", "dni", "name", "bankAccount", "bankAccounts", "ageCategory", "age",
+      "id", "dni", "name", "bankAccount", "bankAccounts", "ageCategory", "age", "birthDate",
       "parentsNames", "regularSchedules", "paymentFrequency",
       "paymentAmount", "notes", "isActive", "createdAt", "updatedAt",
     ];
@@ -34,7 +34,7 @@ export class SqlitePatientRepository implements PatientRepository {
       patient.id, patient.dni, patient.name,
       patient.bankAccounts?.[0]?.accountNumber ?? "",
       JSON.stringify(patient.bankAccounts),
-      patient.ageCategory, patient.age, patient.parentsNames,
+      patient.ageCategory, patient.age, patient.birthDate, patient.parentsNames,
       JSON.stringify(patient.regularSchedules),
       patient.paymentFrequency, patient.paymentAmount, patient.notes,
       patient.isActive ? 1 : 0,
@@ -92,6 +92,7 @@ export class SqlitePatientRepository implements PatientRepository {
       bankAccounts: this.parseBankAccounts(row),
       ageCategory: row.ageCategory,
       age: row.age,
+      birthDate: row.birthDate ?? null,
       parentsNames: row.parentsNames,
       regularSchedules: this.parseSchedules(row),
       paymentFrequency: row.paymentFrequency,

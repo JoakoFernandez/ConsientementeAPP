@@ -60,6 +60,11 @@ export const it = {
     noSchedule: "Nessun orario regolare",
     paymentLabel: "Pagamento",
     requiredFields: "Codice fiscale, nome ed età sono obbligatori",
+    birthDate: "Data di nascita",
+    birthDateHint: "Facoltativa. Con la data, età e minore/maggiorenne si calcolano da soli.",
+    invalidBirthDate: "Data di nascita non valida (GG/MM/AAAA, non futura).",
+    ageAuto: "Calcolata dalla data di nascita",
+    yearsOld: "{age} anni",
   },
   weekday: {
     monday: "Lunedì", tuesday: "Martedì", wednesday: "Mercoledì", thursday: "Giovedì",
@@ -266,5 +271,15 @@ export const it = {
     kindEXTRA_HOLIDAY: "Festività aggiunta",
     kindWORKING_DAY: "Festività lavorativa",
     settingsRemoveConfirm: "Eliminare? Le sedute interessate seguono di nuovo il calendario (riattivate o annullate per festività).",
+  },
+  birthday: {
+    title: "Compleanni",
+    turns: "compie {age} anni",
+    weekTitle: "Compleanni della settimana",
+    none: "Nessun compleanno nei prossimi 7 giorni.",
+    today: "Oggi!",
+    show: "Mostra compleanni nel calendario e nella home",
+    shown: "Visibili",
+    hidden: "Nascosti",
   },
 };

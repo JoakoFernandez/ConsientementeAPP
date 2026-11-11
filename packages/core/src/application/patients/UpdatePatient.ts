@@ -1,5 +1,6 @@
 import { Patient } from "../../domain/entities/Patient";
 import { PatientRepository } from "../../domain/ports/PatientRepository";
+import { ageOn, ageCategoryFor } from "../../domain/services/age";
 
 export class UpdatePatient {
   constructor(private readonly patientRepo: PatientRepository) {}
@@ -14,6 +15,12 @@ export class UpdatePatient {
       ...input.data,
       updatedAt: new Date(),
     };
+    if (updated.birthDate) {
+      const age = ageOn(updated.birthDate, new Date());
+      if (age === null) throw new Error("Invalid birth date");
+      updated.age = age;
+      updated.ageCategory = ageCategoryFor(age);
+    }
     await this.patientRepo.save(updated);
     return updated;
   }

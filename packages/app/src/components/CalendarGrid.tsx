@@ -13,6 +13,8 @@ interface CalendarGridProps {
   holidays?: Record<string, string>;
   /** Day keys inside a vacation. */
   vacationDays?: Set<string>;
+  /** Day keys with a patient birthday. */
+  birthdayDays?: Set<string>;
 }
 
 const WEEKDAY_IDS = ["SUNDAY", "MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY"];
@@ -25,6 +27,7 @@ export function CalendarGrid({
   paymentDates = [],
   holidays = {},
   vacationDays = new Set(),
+  birthdayDays = new Set(),
 }: CalendarGridProps) {
   const days = getMonthDays(currentMonth.getFullYear(), currentMonth.getMonth());
   const today = new Date();
@@ -69,6 +72,7 @@ export function CalendarGrid({
                 {hasPayment && <View style={[styles.dot, styles.paymentDot]} />}
                 {isHoliday && <View style={[styles.dot, styles.holidayDot]} />}
                 {isVacation && <View style={[styles.dot, styles.vacationDot]} />}
+                {birthdayDays.has(dateStr) && <View style={[styles.dot, styles.birthdayDot]} />}
                 {isWeekend && !isHoliday && !isVacation && !hasSession && !hasPayment && <View style={[styles.dot, styles.weekendDot]} />}
               </View>
             </TouchableOpacity>
@@ -108,5 +112,6 @@ const styles = StyleSheet.create({
   paymentDot: { backgroundColor: colors.success },
   holidayDot: { backgroundColor: colors.danger },
   vacationDot: { backgroundColor: colors.info },
+  birthdayDot: { backgroundColor: colors.warning },
   weekendDot: { backgroundColor: colors.border },
 });

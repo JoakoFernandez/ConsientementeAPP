@@ -3,18 +3,23 @@ import { PatientRepository } from "../../domain/ports/PatientRepository";
 import { PatientAgeCategory } from "../../domain/value-objects/PatientAgeCategory";
 import { PaymentFrequency } from "../../domain/value-objects/PaymentFrequency";
 import { newId } from "../../utils/uuid";
+import { ageOn, ageCategoryFor } from "../../domain/services/age";
 
 export class RegisterPatient {
   constructor(private readonly patientRepo: PatientRepository) {}
 
   async execute(input: RegisterPatientInput): Promise<Patient> {
+    const birthDate = input.birthDate ?? null;
+    const derivedAge = birthDate ? ageOn(birthDate, new Date()) : null;
+    if (birthDate && derivedAge === null) throw new Error("Invalid birth date");
     const patient: Patient = {
       id: newId(),
       dni: input.dni,
       name: input.name,
       bankAccounts: input.bankAccounts ?? [],
-      ageCategory: input.ageCategory,
-      age: input.age,
+      ageCategory: derivedAge !== null ? ageCategoryFor(derivedAge) : input.ageCategory,
+      age: derivedAge ?? input.age,
+      birthDate,
       parentsNames: input.parentsNames,
       regularSchedules: input.regularSchedules ?? [],
       paymentFrequency: input.paymentFrequency,
@@ -35,6 +40,7 @@ export interface RegisterPatientInput {
   bankAccounts: BankAccount[];
   ageCategory: PatientAgeCategory;
   age: number;
+  birthDate?: string | null;
   parentsNames: string;
   regularSchedules: RegularSchedule[];
   paymentFrequency: PaymentFrequency;

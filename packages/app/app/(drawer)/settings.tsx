@@ -14,7 +14,7 @@ import { colors, radius, cardShadow } from "../../src/theme";
 
 export default function Settings() {
   const { lastSync, syncing, syncNow, getStatus } = useSyncStore();
-  const { currency, setCurrency } = useSettingsStore();
+  const { currency, setCurrency, showBirthdays, setShowBirthdays } = useSettingsStore();
   const { profile, save } = useClinicStore();
   const { exceptions, load: loadExceptions } = useCalendarExceptionStore();
   const [lang, setLang] = useState<Language>(getLanguage());
@@ -141,6 +141,24 @@ export default function Settings() {
           >
             <Text style={[styles.langText, currency === "USD" && styles.langTextActive]}>Dólares ($)</Text>
           </TouchableOpacity>
+        </View>
+      </View>
+
+      <View style={styles.section}>
+        <Text style={styles.sectionTitle}>{t("birthday.title")}</Text>
+        <Text style={styles.syncLabel}>{t("birthday.show")}</Text>
+        <View style={[styles.langRow, { marginTop: 8 }]}>
+          {[true, false].map((v) => (
+            <TouchableOpacity
+              key={String(v)}
+              style={[styles.langBtn, showBirthdays === v && styles.langActive]}
+              onPress={() => setShowBirthdays(v)}
+            >
+              <Text style={[styles.langText, showBirthdays === v && styles.langTextActive]}>
+                {v ? t("birthday.shown") : t("birthday.hidden")}
+              </Text>
+            </TouchableOpacity>
+          ))}
         </View>
       </View>
 
