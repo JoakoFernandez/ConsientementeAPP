@@ -1,13 +1,15 @@
 import React, { useEffect, useState } from "react";
 import { View, Text, ActivityIndicator, StyleSheet } from "react-native";
-import { useLocalSearchParams, useRouter } from "expo-router";
+import { useLocalSearchParams, useRouter, useNavigation } from "expo-router";
 import { usePatientStore } from "../../../src/stores/patientStore";
 import { PatientForm, PatientFormData } from "../../../src/components/PatientForm";
 import { t } from "../../../src/i18n";
+import { setDocumentTitle } from "../../../src/utils/documentTitle";
 import { colors } from "../../../src/theme";
 
 export default function EditPatient() {
   const router = useRouter();
+  const navigation = useNavigation();
   const { id } = useLocalSearchParams<{ id: string }>();
   const { getById, update } = usePatientStore();
   const [initial, setInitial] = useState<any>(null);
@@ -18,6 +20,10 @@ export default function EditPatient() {
       if (!id) return;
       const p = await getById(id);
       setInitial(p);
+      if (p) {
+        navigation.setOptions({ title: `${t("patient.editTitle")}: ${p.name}` });
+        setDocumentTitle(`${t("patient.editTitle")}: ${p.name}`);
+      }
       setLoading(false);
     })();
   }, [id]);

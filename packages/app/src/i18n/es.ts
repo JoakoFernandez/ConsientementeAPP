@@ -20,6 +20,7 @@ export const es = {
     reports: "Reportes",
     settings: "Configuración",
     help: "Ayuda y Preguntas",
+    openMenu: "Abrir menú",
   },
   patient: {
     title: "Pacientes",
@@ -68,6 +69,8 @@ export const es = {
     phone: "Teléfono (WhatsApp)",
     phoneHint: "Para recordatorios por WhatsApp. En menores, el número del padre, madre o tutor.",
     invalidPhone: "El teléfono no es válido. Ej.: 0981 123 456 o +595 981 123456.",
+    newTitle: "Nuevo paciente",
+    editTitle: "Editar paciente",
   },
   weekday: {
     monday: "Lunes", tuesday: "Martes", wednesday: "Miércoles", thursday: "Jueves",

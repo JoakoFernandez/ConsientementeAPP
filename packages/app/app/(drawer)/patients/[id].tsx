@@ -1,6 +1,6 @@
 import React, { useCallback, useState } from "react";
 import { View, Text, ScrollView, StyleSheet, ActivityIndicator, TouchableOpacity } from "react-native";
-import { useLocalSearchParams, useRouter, useFocusEffect } from "expo-router";
+import { useLocalSearchParams, useRouter, useFocusEffect, useNavigation } from "expo-router";
 import { usePatientStore } from "../../../src/stores/patientStore";
 import { useSessionStore } from "../../../src/stores/sessionStore";
 import { usePaymentStore } from "../../../src/stores/paymentStore";
@@ -11,6 +11,7 @@ import { formatCurrency, getFrequencyLabel, getStatusColor, getStatusLabel, getI
 import { formatDate, formatTime, fromDateKey } from "../../../src/utils/date";
 import { displayAge } from "../../../src/utils/birthdays";
 import { reminderUrl, sendReminder } from "../../../src/utils/reminders";
+import { setDocumentTitle } from "../../../src/utils/documentTitle";
 import { t } from "../../../src/i18n";
 import { colors, radius, cardShadow } from "../../../src/theme";
 
@@ -19,6 +20,7 @@ const balanceUseCase = new GetPatientBalance(createPaymentRepository());
 export default function PatientDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
+  const navigation = useNavigation();
   const { getById } = usePatientStore();
   const { sessions, loadByPatient: loadSessions, schedule } = useSessionStore();
   const { payments, loadByPatient: loadPayments, markPaid } = usePaymentStore();
@@ -38,6 +40,11 @@ export default function PatientDetail() {
     if (!id) return;
     const p = await getById(id);
     setPatient(p);
+    // Header and browser tab show the patient's name instead of the route ("patients/[id]").
+    if (p) {
+      navigation.setOptions({ title: p.name });
+      setDocumentTitle(p.name);
+    }
     await Promise.all([loadSessions(id), loadPayments(id), balanceUseCase.execute(id).then(setBalance)]);
     setLoading(false);
   }
