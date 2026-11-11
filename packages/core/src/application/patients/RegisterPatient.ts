@@ -16,6 +16,7 @@ export class RegisterPatient {
       id: newId(),
       dni: input.dni,
       name: input.name,
+      phone: input.phone ?? "",
       bankAccounts: input.bankAccounts ?? [],
       ageCategory: derivedAge !== null ? ageCategoryFor(derivedAge) : input.ageCategory,
       age: derivedAge ?? input.age,
@@ -37,6 +38,7 @@ export class RegisterPatient {
 export interface RegisterPatientInput {
   dni: string;
   name: string;
+  phone?: string;
   bankAccounts: BankAccount[];
   ageCategory: PatientAgeCategory;
   age: number;

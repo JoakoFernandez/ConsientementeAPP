@@ -7,6 +7,7 @@ interface PatientRow {
   id: string;
   dni: string;
   name: string;
+  phone?: string;
   bankAccounts: string | null;
   bankAccount?: string | null;
   ageCategory: string;
@@ -47,6 +48,7 @@ export class LocalStoragePatientRepository implements PatientRepository {
       id: patient.id,
       dni: patient.dni,
       name: patient.name,
+      phone: patient.phone,
       bankAccounts: JSON.stringify(patient.bankAccounts),
       ageCategory: patient.ageCategory,
       age: patient.age,
@@ -107,6 +109,7 @@ export class LocalStoragePatientRepository implements PatientRepository {
       id: row.id,
       dni: row.dni,
       name: row.name,
+      phone: row.phone ?? "",
       bankAccounts: this.parseBankAccounts(row),
       ageCategory: row.ageCategory as any,
       age: row.age,

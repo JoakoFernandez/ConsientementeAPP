@@ -17,6 +17,8 @@ export interface Patient {
   id: string;
   dni: string;
   name: string;
+  /** WhatsApp / phone; for minors, the guardian's. Free text, see toWhatsAppNumber. */
+  phone: string;
   bankAccounts: BankAccount[];
   ageCategory: PatientAgeCategory;
   age: number;

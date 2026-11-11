@@ -32,7 +32,7 @@ function repos() {
 
 function patient(id: string, frequency: PaymentFrequency, amount: number): Patient {
   return {
-    id, dni: "1", name: id, bankAccounts: [], ageCategory: PatientAgeCategory.ADULT, age: 30, birthDate: null, parentsNames: "",
+    id, dni: "1", name: id, phone: "", bankAccounts: [], ageCategory: PatientAgeCategory.ADULT, age: 30, birthDate: null, parentsNames: "",
     regularSchedules: [], paymentFrequency: frequency, paymentAmount: amount, notes: "", isActive: true,
     createdAt: new Date(), updatedAt: new Date(),
   };

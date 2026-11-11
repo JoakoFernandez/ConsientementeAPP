@@ -65,6 +65,9 @@ export const es = {
     invalidBirthDate: "La fecha de nacimiento no es válida (DD/MM/AAAA, no puede ser futura).",
     ageAuto: "Calculada desde la fecha de nacimiento",
     yearsOld: "{age} años",
+    phone: "Teléfono (WhatsApp)",
+    phoneHint: "Para recordatorios por WhatsApp. En menores, el número del padre, madre o tutor.",
+    invalidPhone: "El teléfono no es válido. Ej.: 0981 123 456 o +595 981 123456.",
   },
   weekday: {
     monday: "Lunes", tuesday: "Martes", wednesday: "Miércoles", thursday: "Jueves",
@@ -296,5 +299,10 @@ export const es = {
     sessionCharge: "Cargo por sesión",
     allPayments: "Historial de pagos ({count})",
     noPayments: "Todavía no hay pagos ni cargos.",
+  },
+  reminder: {
+    send: "WhatsApp",
+    noPhone: "Sin teléfono",
+    message: "Hola {name}, te recuerdo tu sesión del {date} a las {time} con {professional}. ¿Me confirmás tu asistencia? Gracias.",
   },
 };

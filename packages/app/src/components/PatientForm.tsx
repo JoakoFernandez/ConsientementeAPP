@@ -9,6 +9,7 @@ import {
   BankAccount,
   ageOn,
   ageCategoryFor,
+  toWhatsAppNumber,
   fromDateKey,
   toDateKey,
 } from "@consientemente/core";
@@ -21,6 +22,7 @@ import { colors, radius, cardShadow } from "../theme";
 export interface PatientFormData {
   dni: string;
   name: string;
+  phone: string;
   bankAccounts: BankAccount[];
   ageCategory: PatientAgeCategory;
   age: number;
@@ -42,6 +44,7 @@ const TIME_RE = /^([01]?\d|2[0-3]):([0-5]\d)$/;
 export function PatientForm({ initial, onSubmit }: PatientFormProps) {
   const [dni, setDni] = useState(initial?.dni ?? "");
   const [name, setName] = useState(initial?.name ?? "");
+  const [phone, setPhone] = useState(initial?.phone ?? "");
   const [banks, setBanks] = useState<BankAccount[]>(
     initial?.bankAccounts?.length ? initial.bankAccounts : []
   );
@@ -92,6 +95,7 @@ export function PatientForm({ initial, onSubmit }: PatientFormProps) {
     const dniValue = dni.trim();
     if (!dniValue || !name.trim()) return t("patient.requiredFields");
     if (!/^\d+$/.test(dniValue)) return t("patient.invalidDni");
+    if (phone.trim() !== "" && !toWhatsAppNumber(phone)) return t("patient.invalidPhone");
 
     if (birthText.trim() !== "" && autoAge === null) return t("patient.invalidBirthDate");
     const ageNum = parseInt(effectiveAge, 10);
@@ -125,6 +129,7 @@ export function PatientForm({ initial, onSubmit }: PatientFormProps) {
       await onSubmit({
         dni: dni.trim(),
         name: name.trim(),
+        phone: phone.trim(),
         bankAccounts: banks.filter((b) => b.bankName.trim() !== "" || b.alias.trim() !== "" || b.accountNumber.trim() !== ""),
         ageCategory: effectiveCategory,
         age: parseInt(effectiveAge, 10),
@@ -147,6 +152,17 @@ export function PatientForm({ initial, onSubmit }: PatientFormProps) {
 
       <Text style={styles.label}>{t("patient.name")} *</Text>
       <TextInput style={styles.input} value={name} onChangeText={setName} placeholder="Nombre y Apellido" placeholderTextColor={colors.textMuted} />
+
+      <Text style={styles.label}>{t("patient.phone")}</Text>
+      <TextInput
+        style={styles.input}
+        value={phone}
+        onChangeText={(v) => setPhone(v.replace(/[^\d+\s-]/g, ""))}
+        keyboardType="phone-pad"
+        placeholder="0981 123 456"
+        placeholderTextColor={colors.textMuted}
+      />
+      <Text style={styles.hint}>{t("patient.phoneHint")}</Text>
 
       <Text style={styles.label}>{t("patient.bankAccount")}</Text>
       {banks.length === 0 && <Text style={styles.hint}>{t("patient.noBankAccounts")}</Text>}

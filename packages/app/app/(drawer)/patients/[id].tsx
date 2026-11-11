@@ -10,6 +10,7 @@ import { SessionFormModal } from "../../../src/components/SessionFormModal";
 import { formatCurrency, getFrequencyLabel, getStatusColor, getStatusLabel, getInvoiceLabel, getWeekDayLabel } from "../../../src/utils/formatters";
 import { formatDate, formatTime, fromDateKey } from "../../../src/utils/date";
 import { displayAge } from "../../../src/utils/birthdays";
+import { reminderUrl, sendReminder } from "../../../src/utils/reminders";
 import { t } from "../../../src/i18n";
 import { colors, radius, cardShadow } from "../../../src/theme";
 
@@ -106,6 +107,7 @@ export default function PatientDetail() {
         {patient.birthDate && fromDateKey(patient.birthDate) ? (
           <Text style={styles.info}>{t("patient.birthDate")}: {formatDate(fromDateKey(patient.birthDate)!)}</Text>
         ) : null}
+        {patient.phone ? <Text style={styles.info}>{t("patient.phone")}: {patient.phone}</Text> : null}
         {patient.parentsNames && <Text style={styles.parents}>{t("patient.parentsNames")}: {patient.parentsNames}</Text>}
         {patient.bankAccounts?.length ? (
           <View style={styles.bankList}>
@@ -168,6 +170,11 @@ export default function PatientDetail() {
               </View>
             </View>
             <Text style={styles.itemDetail}>{formatTime(new Date(s.date))} · {s.duration}min</Text>
+            {new Date(s.date).getTime() > Date.now() && s.status !== "CANCELLED" && reminderUrl(patient, s) && (
+              <TouchableOpacity style={styles.markPaidBtn} onPress={() => sendReminder(patient, s)}>
+                <Text style={styles.markPaidText}>{t("reminder.send")}</Text>
+              </TouchableOpacity>
+            )}
           </View>
         ))
       )}

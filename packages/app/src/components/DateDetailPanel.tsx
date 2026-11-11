@@ -3,6 +3,7 @@ import { View, Text, StyleSheet, TouchableOpacity } from "react-native";
 import { Session, Patient, SessionStatus, CancelReason } from "@consientemente/core";
 import { formatTime, formatDate } from "../utils/date";
 import { BirthdayInfo } from "../utils/birthdays";
+import { reminderUrl, sendReminder } from "../utils/reminders";
 import { t } from "../i18n";
 import { colors, radius, cardShadow } from "../theme";
 
@@ -119,6 +120,22 @@ export function DateDetailPanel({
   );
   const hasStarted = (session: Session) => new Date(session.date).getTime() <= Date.now();
 
+  const renderReminder = (session: Session) => {
+    const patient = patients.find((p) => p.id === session.patientId);
+    const canSend = !!patient && reminderUrl(patient, session) !== null;
+    return (
+      <TouchableOpacity
+        style={[styles.reminderBtn, !canSend && styles.reminderBtnDisabled]}
+        onPress={() => patient && sendReminder(patient, session)}
+        disabled={!canSend}
+      >
+        <Text style={[styles.reminderText, !canSend && styles.reminderTextDisabled]}>
+          {canSend ? t("reminder.send") : t("reminder.noPhone")}
+        </Text>
+      </TouchableOpacity>
+    );
+  };
+
   return (
     <View style={styles.container}>
       <View style={styles.headerRow}>
@@ -197,6 +214,7 @@ export function DateDetailPanel({
                 )}
               </View>
               {!cancelled && (hasStarted(s) ? renderAttendanceChips(s) : renderStatusChips(s))}
+              {!cancelled && !hasStarted(s) && renderReminder(s)}
             </View>
           );
         })
@@ -313,6 +331,17 @@ const styles = StyleSheet.create({
   sessionTime: { fontSize: 13, color: colors.textSecondary, marginTop: 2 },
   removeBtn: { paddingHorizontal: 8, paddingVertical: 4 },
   removeText: { color: colors.danger, fontSize: 12, fontWeight: "600" },
+  reminderBtn: {
+    alignSelf: "flex-start",
+    marginTop: 8,
+    backgroundColor: colors.successLight,
+    borderRadius: radius.sm,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+  },
+  reminderBtnDisabled: { backgroundColor: colors.surfaceMuted },
+  reminderText: { color: colors.successText, fontSize: 12, fontWeight: "700" },
+  reminderTextDisabled: { color: colors.textMuted },
   chipRow: { flexDirection: "row", gap: 8, marginTop: 10 },
   chip: {
     flex: 1,

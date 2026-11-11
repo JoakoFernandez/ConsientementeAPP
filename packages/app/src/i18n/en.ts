@@ -65,6 +65,9 @@ export const en = {
     invalidBirthDate: "Invalid date of birth (DD/MM/YYYY, cannot be in the future).",
     ageAuto: "Calculated from the date of birth",
     yearsOld: "{age} years old",
+    phone: "Phone (WhatsApp)",
+    phoneHint: "Used for WhatsApp reminders. For minors, the parent or guardian's number.",
+    invalidPhone: "Invalid phone. E.g. 0981 123 456 or +595 981 123456.",
   },
   weekday: {
     monday: "Monday", tuesday: "Tuesday", wednesday: "Wednesday", thursday: "Thursday",
@@ -296,5 +299,10 @@ export const en = {
     sessionCharge: "Session charge",
     allPayments: "Payment history ({count})",
     noPayments: "No payments or charges yet.",
+  },
+  reminder: {
+    send: "WhatsApp",
+    noPhone: "No phone",
+    message: "Hi {name}, this is a reminder of your session on {date} at {time} with {professional}. Could you confirm your attendance? Thank you.",
   },
 };

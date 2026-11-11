@@ -1,8 +1,16 @@
+import { useEffect } from "react";
 import { Drawer } from "expo-router/drawer";
+import { useClinicStore } from "../../src/stores/clinicStore";
 import { t } from "../../src/i18n";
 import { colors } from "../../src/theme";
 
 export default function DrawerLayout() {
+  // Screens can be opened directly (browser reload / deep link), skipping app/index.tsx which
+  // normally loads the practice profile; make sure it is loaded for every screen.
+  useEffect(() => {
+    if (!useClinicStore.getState().profile) useClinicStore.getState().load();
+  }, []);
+
   return (
     <Drawer
       screenOptions={{

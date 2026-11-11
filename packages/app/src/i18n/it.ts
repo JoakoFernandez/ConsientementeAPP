@@ -65,6 +65,9 @@ export const it = {
     invalidBirthDate: "Data di nascita non valida (GG/MM/AAAA, non futura).",
     ageAuto: "Calcolata dalla data di nascita",
     yearsOld: "{age} anni",
+    phone: "Telefono (WhatsApp)",
+    phoneHint: "Per i promemoria WhatsApp. Per i minori, il numero del genitore o tutore.",
+    invalidPhone: "Telefono non valido. Es.: 0981 123 456 o +595 981 123456.",
   },
   weekday: {
     monday: "Lunedì", tuesday: "Martedì", wednesday: "Mercoledì", thursday: "Giovedì",
@@ -296,5 +299,10 @@ export const it = {
     sessionCharge: "Addebito seduta",
     allPayments: "Storico pagamenti ({count})",
     noPayments: "Ancora nessun pagamento o addebito.",
+  },
+  reminder: {
+    send: "WhatsApp",
+    noPhone: "Senza telefono",
+    message: "Ciao {name}, ti ricordo la seduta del {date} alle {time} con {professional}. Mi confermi la tua presenza? Grazie.",
   },
 };
