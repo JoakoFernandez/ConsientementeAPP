@@ -5,6 +5,8 @@ import { InvoiceStatus } from "../value-objects/InvoiceStatus";
 export interface Payment {
   id: string;
   patientId: string;
+  /** Session this charge belongs to (auto-created on attendance), if any. */
+  sessionId: string | null;
   amount: number;
   date: Date;
   frequency: PaymentFrequency;

@@ -30,6 +30,7 @@ interface DayPlanPanelProps {
   onRemovePatient: (session: Session) => void;
   onToggleStatus: (session: Session, status: SessionStatus) => void;
   onReactivate: (session: Session) => void;
+  onMarkAttendance: (session: Session, attended: boolean) => void;
 }
 
 export function DateDetailPanel({
@@ -46,6 +47,7 @@ export function DateDetailPanel({
   onRemovePatient,
   onToggleStatus,
   onReactivate,
+  onMarkAttendance,
 }: DayPlanPanelProps) {
   const [showAddList, setShowAddList] = useState(false);
 
@@ -93,6 +95,29 @@ export function DateDetailPanel({
       </TouchableOpacity>
     </View>
   );
+
+  // Once a session has started, the professional records attendance instead of confirmation.
+  const renderAttendanceChips = (session: Session) => (
+    <View style={styles.chipRow}>
+      <TouchableOpacity
+        style={[styles.chip, session.status === SessionStatus.COMPLETED && styles.chipActiveConfirmed]}
+        onPress={() => session.status !== SessionStatus.COMPLETED && onMarkAttendance(session, true)}
+      >
+        <Text style={[styles.chipText, session.status === SessionStatus.COMPLETED && styles.chipTextActive]}>
+          {t("attendance.attended")}
+        </Text>
+      </TouchableOpacity>
+      <TouchableOpacity
+        style={[styles.chip, session.status === SessionStatus.NO_SHOW && styles.chipActiveNoShow]}
+        onPress={() => session.status !== SessionStatus.NO_SHOW && onMarkAttendance(session, false)}
+      >
+        <Text style={[styles.chipText, session.status === SessionStatus.NO_SHOW && styles.chipTextActive]}>
+          {t("attendance.noShow")}
+        </Text>
+      </TouchableOpacity>
+    </View>
+  );
+  const hasStarted = (session: Session) => new Date(session.date).getTime() <= Date.now();
 
   return (
     <View style={styles.container}>
@@ -171,7 +196,7 @@ export function DateDetailPanel({
                   </TouchableOpacity>
                 )}
               </View>
-              {!cancelled && renderStatusChips(s)}
+              {!cancelled && (hasStarted(s) ? renderAttendanceChips(s) : renderStatusChips(s))}
             </View>
           );
         })
@@ -300,6 +325,7 @@ const styles = StyleSheet.create({
   },
   chipActiveWaiting: { backgroundColor: colors.warningLight, borderColor: colors.warning },
   chipActiveConfirmed: { backgroundColor: colors.successLight, borderColor: colors.success },
+  chipActiveNoShow: { backgroundColor: colors.dangerLight, borderColor: colors.danger },
   chipText: { fontSize: 12, fontWeight: "600", color: colors.textSecondary },
   chipTextActive: { color: colors.text },
   suggestCard: {

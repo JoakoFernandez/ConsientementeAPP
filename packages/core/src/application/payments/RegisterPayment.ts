@@ -13,6 +13,7 @@ export class RegisterPayment {
     const payment: Payment = {
       id: newId(),
       patientId: input.patientId,
+      sessionId: input.sessionId ?? null,
       amount: input.amount,
       date: input.date,
       frequency: input.frequency,
@@ -32,6 +33,7 @@ export class RegisterPayment {
 
 export interface RegisterPaymentInput {
   patientId: string;
+  sessionId?: string;
   amount: number;
   date: Date;
   frequency: PaymentFrequency;

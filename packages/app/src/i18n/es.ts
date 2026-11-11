@@ -94,6 +94,7 @@ export const es = {
     all: "Todas",
     upcoming: "Próximas",
     past: "Pasadas",
+    noShow: "No asistió",
   },
   payment: {
     title: "Pagos",
@@ -281,5 +282,19 @@ export const es = {
     show: "Mostrar cumpleaños en el calendario y el inicio",
     shown: "Visibles",
     hidden: "Ocultos",
+  },
+  attendance: {
+    attended: "Asistió",
+    noShow: "No asistió",
+  },
+  balance: {
+    title: "Estado de cuenta",
+    charged: "Total generado",
+    paid: "Pagado",
+    pending: "Saldo pendiente",
+    overdue: "Vencido (+{days} días)",
+    sessionCharge: "Cargo por sesión",
+    allPayments: "Historial de pagos ({count})",
+    noPayments: "Todavía no hay pagos ni cargos.",
   },
 };

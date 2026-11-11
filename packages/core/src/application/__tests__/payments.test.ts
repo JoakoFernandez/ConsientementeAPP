@@ -114,6 +114,7 @@ describe("MarkPaymentAsPaid", () => {
     const defaultPayment: Payment = {
       id: "test-id",
       patientId: "p1",
+      sessionId: null,
       amount: 100000,
       date: new Date(),
       frequency: PaymentFrequency.PER_SESSION,
@@ -149,6 +150,7 @@ describe("SetPaymentInvoiceStatus", () => {
     const payment: Payment = {
       id: "inv-1",
       patientId: "p1",
+      sessionId: null,
       amount: 100000,
       date: new Date(),
       frequency: PaymentFrequency.PER_SESSION,
@@ -181,9 +183,9 @@ describe("GetPaymentsByDateRange", () => {
     const repo = createMockPaymentRepo();
     const useCase = new GetPaymentsByDateRange(repo);
 
-    const p1: Payment = { id: "1", patientId: "p1", amount: 50000, date: new Date("2026-07-01"), frequency: PaymentFrequency.PER_SESSION, status: PaymentStatus.PAID, invoiceStatus: InvoiceStatus.PENDING, notes: "", periodStart: null, periodEnd: null, paidAt: new Date(), createdAt: new Date(), updatedAt: new Date() };
-    const p2: Payment = { id: "2", patientId: "p1", amount: 50000, date: new Date("2026-07-15"), frequency: PaymentFrequency.PER_SESSION, status: PaymentStatus.PAID, invoiceStatus: InvoiceStatus.PENDING, notes: "", periodStart: null, periodEnd: null, paidAt: new Date(), createdAt: new Date(), updatedAt: new Date() };
-    const p3: Payment = { id: "3", patientId: "p2", amount: 50000, date: new Date("2026-08-01"), frequency: PaymentFrequency.PER_SESSION, status: PaymentStatus.PAID, invoiceStatus: InvoiceStatus.PENDING, notes: "", periodStart: null, periodEnd: null, paidAt: new Date(), createdAt: new Date(), updatedAt: new Date() };
+    const p1: Payment = { id: "1", patientId: "p1", sessionId: null, amount: 50000, date: new Date("2026-07-01"), frequency: PaymentFrequency.PER_SESSION, status: PaymentStatus.PAID, invoiceStatus: InvoiceStatus.PENDING, notes: "", periodStart: null, periodEnd: null, paidAt: new Date(), createdAt: new Date(), updatedAt: new Date() };
+    const p2: Payment = { id: "2", patientId: "p1", sessionId: null, amount: 50000, date: new Date("2026-07-15"), frequency: PaymentFrequency.PER_SESSION, status: PaymentStatus.PAID, invoiceStatus: InvoiceStatus.PENDING, notes: "", periodStart: null, periodEnd: null, paidAt: new Date(), createdAt: new Date(), updatedAt: new Date() };
+    const p3: Payment = { id: "3", patientId: "p2", sessionId: null, amount: 50000, date: new Date("2026-08-01"), frequency: PaymentFrequency.PER_SESSION, status: PaymentStatus.PAID, invoiceStatus: InvoiceStatus.PENDING, notes: "", periodStart: null, periodEnd: null, paidAt: new Date(), createdAt: new Date(), updatedAt: new Date() };
     await repo.save(p1);
     await repo.save(p2);
     await repo.save(p3);
@@ -196,7 +198,7 @@ describe("GetPaymentsByDateRange", () => {
     const repo = createMockPaymentRepo();
     const useCase = new GetPaymentsByDateRange(repo);
 
-    const lastDay: Payment = { id: "1", patientId: "p1", amount: 50000, date: new Date(2026, 6, 31, 18, 0), frequency: PaymentFrequency.PER_SESSION, status: PaymentStatus.PAID, invoiceStatus: InvoiceStatus.PENDING, notes: "", periodStart: null, periodEnd: null, paidAt: new Date(), createdAt: new Date(), updatedAt: new Date() };
+    const lastDay: Payment = { id: "1", patientId: "p1", sessionId: null, amount: 50000, date: new Date(2026, 6, 31, 18, 0), frequency: PaymentFrequency.PER_SESSION, status: PaymentStatus.PAID, invoiceStatus: InvoiceStatus.PENDING, notes: "", periodStart: null, periodEnd: null, paidAt: new Date(), createdAt: new Date(), updatedAt: new Date() };
     const nextMonth: Payment = { ...lastDay, id: "2", date: new Date(2026, 7, 1, 0, 0) };
     await repo.save(lastDay);
     await repo.save(nextMonth);
@@ -211,8 +213,8 @@ describe("GetPatientPayments", () => {
     const repo = createMockPaymentRepo();
     const useCase = new GetPatientPayments(repo);
 
-    const p1: Payment = { id: "1", patientId: "p1", amount: 50000, date: new Date(), frequency: PaymentFrequency.PER_SESSION, status: PaymentStatus.PAID, invoiceStatus: InvoiceStatus.PENDING, notes: "", periodStart: null, periodEnd: null, paidAt: new Date(), createdAt: new Date(), updatedAt: new Date() };
-    const p2: Payment = { id: "2", patientId: "p2", amount: 50000, date: new Date(), frequency: PaymentFrequency.PER_SESSION, status: PaymentStatus.PAID, invoiceStatus: InvoiceStatus.PENDING, notes: "", periodStart: null, periodEnd: null, paidAt: new Date(), createdAt: new Date(), updatedAt: new Date() };
+    const p1: Payment = { id: "1", patientId: "p1", sessionId: null, amount: 50000, date: new Date(), frequency: PaymentFrequency.PER_SESSION, status: PaymentStatus.PAID, invoiceStatus: InvoiceStatus.PENDING, notes: "", periodStart: null, periodEnd: null, paidAt: new Date(), createdAt: new Date(), updatedAt: new Date() };
+    const p2: Payment = { id: "2", patientId: "p2", sessionId: null, amount: 50000, date: new Date(), frequency: PaymentFrequency.PER_SESSION, status: PaymentStatus.PAID, invoiceStatus: InvoiceStatus.PENDING, notes: "", periodStart: null, periodEnd: null, paidAt: new Date(), createdAt: new Date(), updatedAt: new Date() };
     await repo.save(p1);
     await repo.save(p2);
 
@@ -242,6 +244,7 @@ describe("ExportToCSV", () => {
     const payment: Payment = {
       id: "csv-1",
       patientId: "p1",
+      sessionId: null,
       amount: 100000,
       date: yesterday,
       frequency: PaymentFrequency.PER_SESSION,
@@ -269,8 +272,8 @@ describe("ExportToCSV", () => {
     const repo = createMockPaymentRepo();
     const useCase = new ExportToCSV(repo);
 
-    const p1: Payment = { id: "1", patientId: "p1", amount: 50000, date: new Date("2026-07-01"), frequency: PaymentFrequency.PER_SESSION, status: PaymentStatus.PAID, invoiceStatus: InvoiceStatus.PENDING, notes: "", periodStart: null, periodEnd: null, paidAt: new Date(), createdAt: new Date(), updatedAt: new Date() };
-    const p2: Payment = { id: "2", patientId: "p1", amount: 50000, date: new Date("2026-08-01"), frequency: PaymentFrequency.PER_SESSION, status: PaymentStatus.PAID, invoiceStatus: InvoiceStatus.PENDING, notes: "", periodStart: null, periodEnd: null, paidAt: new Date(), createdAt: new Date(), updatedAt: new Date() };
+    const p1: Payment = { id: "1", patientId: "p1", sessionId: null, amount: 50000, date: new Date("2026-07-01"), frequency: PaymentFrequency.PER_SESSION, status: PaymentStatus.PAID, invoiceStatus: InvoiceStatus.PENDING, notes: "", periodStart: null, periodEnd: null, paidAt: new Date(), createdAt: new Date(), updatedAt: new Date() };
+    const p2: Payment = { id: "2", patientId: "p1", sessionId: null, amount: 50000, date: new Date("2026-08-01"), frequency: PaymentFrequency.PER_SESSION, status: PaymentStatus.PAID, invoiceStatus: InvoiceStatus.PENDING, notes: "", periodStart: null, periodEnd: null, paidAt: new Date(), createdAt: new Date(), updatedAt: new Date() };
     await repo.save(p1);
     await repo.save(p2);
 
@@ -296,11 +299,11 @@ describe("GetDashboardData", () => {
     ]);
 
     vi.mocked(paymentRepo.findPending).mockResolvedValue([
-      { id: "pay1", patientId: "p1", amount: 100000, date: today, frequency: PaymentFrequency.PER_SESSION, status: PaymentStatus.PENDING, invoiceStatus: InvoiceStatus.PENDING, notes: "", periodStart: null, periodEnd: null, paidAt: null, createdAt: new Date(), updatedAt: new Date() },
+      { id: "pay1", patientId: "p1", sessionId: null, amount: 100000, date: today, frequency: PaymentFrequency.PER_SESSION, status: PaymentStatus.PENDING, invoiceStatus: InvoiceStatus.PENDING, notes: "", periodStart: null, periodEnd: null, paidAt: null, createdAt: new Date(), updatedAt: new Date() },
     ]);
 
     vi.mocked(paymentRepo.findByDateRange).mockResolvedValue([
-      { id: "pay2", patientId: "p1", amount: 50000, date: today, frequency: PaymentFrequency.PER_SESSION, status: PaymentStatus.PAID, invoiceStatus: InvoiceStatus.PENDING, notes: "", periodStart: null, periodEnd: null, paidAt: new Date(), createdAt: new Date(), updatedAt: new Date() },
+      { id: "pay2", patientId: "p1", sessionId: null, amount: 50000, date: today, frequency: PaymentFrequency.PER_SESSION, status: PaymentStatus.PAID, invoiceStatus: InvoiceStatus.PENDING, notes: "", periodStart: null, periodEnd: null, paidAt: new Date(), createdAt: new Date(), updatedAt: new Date() },
     ]);
 
     const useCase = new GetDashboardData(paymentRepo, sessionRepo);

@@ -6,6 +6,7 @@ const TABLE = "payments";
 interface PaymentRow {
   id: string;
   patientId: string;
+  sessionId?: string | null;
   amount: number;
   date: string;
   frequency: string;
@@ -66,6 +67,7 @@ export class LocalStoragePaymentRepository implements PaymentRepository {
     const row: PaymentRow = {
       id: payment.id,
       patientId: payment.patientId,
+      sessionId: payment.sessionId,
       amount: payment.amount,
       date: payment.date.toISOString(),
       frequency: payment.frequency,
@@ -91,6 +93,7 @@ export class LocalStoragePaymentRepository implements PaymentRepository {
     return {
       id: row.id,
       patientId: row.patientId,
+      sessionId: row.sessionId ?? null,
       amount: row.amount,
       date: new Date(row.date),
       frequency: row.frequency as any,

@@ -6,8 +6,9 @@ import {
   CancelSession,
   SetSessionStatus,
   GetSessionsByDateRange,
+  MarkSessionAttendance,
 } from "@consientemente/core";
-import { createSessionRepository } from "../adapters/repositoryFactory";
+import { createSessionRepository, createPaymentRepository, createPatientRepository } from "../adapters/repositoryFactory";
 
 const repo = createSessionRepository();
 const scheduleUseCase = new ScheduleSession(repo);
@@ -15,6 +16,7 @@ const completeUseCase = new CompleteSession(repo);
 const cancelUseCase = new CancelSession(repo);
 const setStatusUseCase = new SetSessionStatus(repo);
 const getByRangeUseCase = new GetSessionsByDateRange(repo);
+const attendanceUseCase = new MarkSessionAttendance(repo, createPaymentRepository(), createPatientRepository());
 
 interface SessionState {
   sessions: Session[];
@@ -27,6 +29,8 @@ interface SessionState {
   cancel: (id: string) => Promise<void>;
   setStatus: (id: string, status: SessionStatus, cancelReason?: CancelReason) => Promise<void>;
   remove: (id: string) => Promise<void>;
+  /** Attended -> COMPLETED (+ pending charge for per-session patients); not attended -> NO_SHOW. */
+  markAttendance: (id: string, attended: boolean) => Promise<void>;
 }
 
 export const useSessionStore = create<SessionState>((set) => ({
@@ -66,6 +70,12 @@ export const useSessionStore = create<SessionState>((set) => ({
   },
   setStatus: async (id, status, cancelReason) => {
     await setStatusUseCase.execute(id, status, cancelReason);
+    const updated = await repo.findById(id);
+    if (!updated) return;
+    set((state) => ({ sessions: state.sessions.map((s) => (s.id === id ? updated : s)) }));
+  },
+  markAttendance: async (id, attended) => {
+    await attendanceUseCase.execute(id, attended);
     const updated = await repo.findById(id);
     if (!updated) return;
     set((state) => ({ sessions: state.sessions.map((s) => (s.id === id ? updated : s)) }));

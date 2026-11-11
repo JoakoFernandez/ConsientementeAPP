@@ -4,6 +4,8 @@ import { useLocalSearchParams, useRouter, useFocusEffect } from "expo-router";
 import { usePatientStore } from "../../../src/stores/patientStore";
 import { useSessionStore } from "../../../src/stores/sessionStore";
 import { usePaymentStore } from "../../../src/stores/paymentStore";
+import { GetPatientBalance, PatientBalance, OVERDUE_AFTER_DAYS } from "@consientemente/core";
+import { createPaymentRepository } from "../../../src/adapters/repositoryFactory";
 import { SessionFormModal } from "../../../src/components/SessionFormModal";
 import { formatCurrency, getFrequencyLabel, getStatusColor, getStatusLabel, getInvoiceLabel, getWeekDayLabel } from "../../../src/utils/formatters";
 import { formatDate, formatTime, fromDateKey } from "../../../src/utils/date";
@@ -11,12 +13,15 @@ import { displayAge } from "../../../src/utils/birthdays";
 import { t } from "../../../src/i18n";
 import { colors, radius, cardShadow } from "../../../src/theme";
 
+const balanceUseCase = new GetPatientBalance(createPaymentRepository());
+
 export default function PatientDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
   const { getById } = usePatientStore();
   const { sessions, loadByPatient: loadSessions, schedule } = useSessionStore();
-  const { payments, loadByPatient: loadPayments } = usePaymentStore();
+  const { payments, loadByPatient: loadPayments, markPaid } = usePaymentStore();
+  const [balance, setBalance] = useState<PatientBalance | null>(null);
   const [patient, setPatient] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [showSessionModal, setShowSessionModal] = useState(false);
@@ -32,7 +37,7 @@ export default function PatientDetail() {
     if (!id) return;
     const p = await getById(id);
     setPatient(p);
-    await Promise.all([loadSessions(id), loadPayments(id)]);
+    await Promise.all([loadSessions(id), loadPayments(id), balanceUseCase.execute(id).then(setBalance)]);
     setLoading(false);
   }
 
@@ -54,8 +59,10 @@ export default function PatientDetail() {
     return <View style={styles.center}><Text style={styles.notFound}>{t("patient.notFound")}</Text></View>;
   }
 
-  const totalPaid = payments.filter((p) => p.status === "PAID").reduce((s, p) => s + p.amount, 0);
-  const totalPending = payments.filter((p) => p.status === "PENDING").reduce((s, p) => s + p.amount, 0);
+  async function handleMarkPaid(paymentId: string) {
+    await markPaid(paymentId);
+    setBalance(await balanceUseCase.execute(id));
+  }
 
   const now = new Date();
   now.setHours(0, 0, 0, 0);
@@ -122,11 +129,17 @@ export default function PatientDetail() {
         {patient.notes ? <Text style={styles.notes}>{t("patient.notes")}: {patient.notes}</Text> : null}
       </View>
 
+      <Text style={styles.sectionTitle}>{t("balance.title")}</Text>
       <View style={styles.statsRow}>
-        <View style={styles.stat}><Text style={styles.statNum}>{sessions.length}</Text><Text style={styles.statLabel}>{t("session.title")}</Text></View>
-        <View style={styles.stat}><Text style={styles.statNum}>{formatCurrency(totalPaid)}</Text><Text style={styles.statLabel}>{t("payment.paid")}</Text></View>
-        <View style={styles.stat}><Text style={[styles.statNum, { color: colors.danger }]}>{formatCurrency(totalPending)}</Text><Text style={styles.statLabel}>{t("payment.pending")}</Text></View>
+        <View style={styles.stat}><Text style={styles.statNum}>{formatCurrency(balance?.charged ?? 0)}</Text><Text style={styles.statLabel}>{t("balance.charged")}</Text></View>
+        <View style={styles.stat}><Text style={[styles.statNum, { color: colors.success }]}>{formatCurrency(balance?.paid ?? 0)}</Text><Text style={styles.statLabel}>{t("balance.paid")}</Text></View>
+        <View style={styles.stat}><Text style={[styles.statNum, { color: colors.danger }]}>{formatCurrency(balance?.pending ?? 0)}</Text><Text style={styles.statLabel}>{t("balance.pending")}</Text></View>
       </View>
+      {balance && balance.overdue > 0 ? (
+        <Text style={styles.overdueText}>
+          {t("balance.overdue", { days: OVERDUE_AFTER_DAYS })}: {formatCurrency(balance.overdue)}
+        </Text>
+      ) : null}
 
       <Text style={styles.sectionTitle}>{t("session.title")}</Text>
       <View style={styles.filterRow}>
@@ -159,16 +172,25 @@ export default function PatientDetail() {
         ))
       )}
 
-      <Text style={styles.sectionTitle}>{t("payment.title")}</Text>
-      {payments.slice(0, 10).map((p) => (
+      <Text style={styles.sectionTitle}>{t("balance.allPayments", { count: payments.length })}</Text>
+      {payments.length === 0 && <Text style={styles.emptyText}>{t("balance.noPayments")}</Text>}
+      {payments.map((p) => (
         <View key={p.id} style={styles.itemCard}>
           <View style={styles.itemRow}>
             <Text style={styles.itemDate}>{formatDate(new Date(p.date))} - {formatCurrency(p.amount)}</Text>
-            <View style={[styles.statusDot, { backgroundColor: getStatusColor(p.status) }]} />
+            <View style={styles.statusBadge}>
+              <View style={[styles.statusDot, { backgroundColor: getStatusColor(p.status) }]} />
+              <Text style={styles.statusBadgeText}>{getStatusLabel(p.status)}</Text>
+            </View>
           </View>
           <Text style={styles.itemDetail}>
-            {getFrequencyLabel(p.frequency)} · {getInvoiceLabel(p.invoiceStatus)}
+            {p.sessionId ? t("balance.sessionCharge") : getFrequencyLabel(p.frequency)} · {getInvoiceLabel(p.invoiceStatus)}
           </Text>
+          {p.status !== "PAID" && (
+            <TouchableOpacity style={styles.markPaidBtn} onPress={() => handleMarkPaid(p.id)}>
+              <Text style={styles.markPaidText}>{t("payment.markPaid")}</Text>
+            </TouchableOpacity>
+          )}
         </View>
       ))}
       </ScrollView>
@@ -210,6 +232,12 @@ const styles = StyleSheet.create({
   bankList: { marginTop: 2 },
   info: { fontSize: 13, color: colors.text, marginTop: 4 },
   notes: { fontSize: 12, color: colors.textSecondary, marginTop: 8, fontStyle: "italic" },
+  overdueText: { color: colors.dangerText, fontWeight: "700", fontSize: 13, marginHorizontal: radius.md, marginBottom: 8 },
+  markPaidBtn: {
+    alignSelf: "flex-start", marginTop: 6, backgroundColor: colors.successLight, borderRadius: radius.sm,
+    paddingHorizontal: 10, paddingVertical: 4,
+  },
+  markPaidText: { color: colors.successText, fontSize: 12, fontWeight: "700" },
   statsRow: { flexDirection: "row", marginHorizontal: radius.md, gap: 8, marginBottom: 8 },
   stat: { flex: 1, backgroundColor: colors.surface, borderRadius: radius.md, padding: radius.md, alignItems: "center", ...cardShadow },
   statNum: { fontSize: 16, fontWeight: "700", color: colors.text },

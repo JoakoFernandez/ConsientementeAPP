@@ -94,6 +94,7 @@ export const en = {
     all: "All",
     upcoming: "Upcoming",
     past: "Past",
+    noShow: "No-show",
   },
   payment: {
     title: "Payments",
@@ -281,5 +282,19 @@ export const en = {
     show: "Show birthdays in the calendar and dashboard",
     shown: "Shown",
     hidden: "Hidden",
+  },
+  attendance: {
+    attended: "Attended",
+    noShow: "No-show",
+  },
+  balance: {
+    title: "Account statement",
+    charged: "Total charged",
+    paid: "Paid",
+    pending: "Balance due",
+    overdue: "Overdue (+{days} days)",
+    sessionCharge: "Session charge",
+    allPayments: "Payment history ({count})",
+    noPayments: "No payments or charges yet.",
   },
 };

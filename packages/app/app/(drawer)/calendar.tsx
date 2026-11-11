@@ -29,7 +29,7 @@ import { colors, radius } from "../../src/theme";
 
 export default function Calendar() {
   const { selectedDate, currentMonth, setSelectedDate, setCurrentMonth, goToPrevMonth, goToNextMonth, goToToday } = useCalendarStore();
-  const { sessions, loadByRange: loadSessions, schedule, setStatus } = useSessionStore();
+  const { sessions, loadByRange: loadSessions, schedule, setStatus, markAttendance } = useSessionStore();
   const { patients, load: loadPatients } = usePatientStore();
   // Subscribing to `exceptions` re-renders the calendar when vacations/holiday changes are edited.
   const { exceptions, load: loadExceptions } = useCalendarExceptionStore();
@@ -266,6 +266,7 @@ export default function Calendar() {
               onRemovePatient={(s) => setStatus(s.id, SessionStatus.CANCELLED, CancelReason.REMOVED)}
               onToggleStatus={(s, status) => setStatus(s.id, status)}
               onReactivate={(s) => setStatus(s.id, SessionStatus.WAITING_CONFIRMATION)}
+              onMarkAttendance={(s, attended) => markAttendance(s.id, attended)}
             />
           </ScrollView>
         </>

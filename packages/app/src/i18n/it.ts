@@ -94,6 +94,7 @@ export const it = {
     all: "Tutte",
     upcoming: "Prossime",
     past: "Passate",
+    noShow: "Assente",
   },
   payment: {
     title: "Pagamenti",
@@ -281,5 +282,19 @@ export const it = {
     show: "Mostra compleanni nel calendario e nella home",
     shown: "Visibili",
     hidden: "Nascosti",
+  },
+  attendance: {
+    attended: "Presente",
+    noShow: "Assente",
+  },
+  balance: {
+    title: "Estratto conto",
+    charged: "Totale addebitato",
+    paid: "Pagato",
+    pending: "Saldo da pagare",
+    overdue: "Scaduto (+{days} giorni)",
+    sessionCharge: "Addebito seduta",
+    allPayments: "Storico pagamenti ({count})",
+    noPayments: "Ancora nessun pagamento o addebito.",
   },
 };
