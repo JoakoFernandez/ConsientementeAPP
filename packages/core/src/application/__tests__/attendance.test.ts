@@ -12,6 +12,9 @@ import { PaymentStatus } from "../../domain/value-objects/PaymentStatus";
 import { PaymentFrequency } from "../../domain/value-objects/PaymentFrequency";
 import { PatientAgeCategory } from "../../domain/value-objects/PatientAgeCategory";
 import { InvoiceStatus } from "../../domain/value-objects/InvoiceStatus";
+import { CLINIC_PROFILE_DEFAULTS } from "../../domain/entities/ClinicProfile";
+import { ClinicProfileRepository } from "../../domain/ports/ClinicProfileRepository";
+import { NO_SHOW_CHARGE_NOTE } from "../attendance/MarkSessionAttendance";
 
 function repos() {
   const sessions = new Map<string, Session>();
@@ -41,7 +44,7 @@ function patient(id: string, frequency: PaymentFrequency, amount: number): Patie
 function session(id: string, patientId: string): Session {
   return {
     id, patientId, date: new Date(2026, 10, 10, 15, 0), duration: 50, notes: "",
-    status: SessionStatus.CONFIRMED, cancelReason: null, createdAt: new Date(), updatedAt: new Date(),
+    status: SessionStatus.CONFIRMED, cancelReason: null, typeId: null, fee: null, videoLink: "", createdAt: new Date(), updatedAt: new Date(),
   };
 }
 
@@ -93,6 +96,43 @@ describe("MarkSessionAttendance", () => {
   it("throws for an unknown session", async () => {
     const r = repos();
     await expect(new MarkSessionAttendance(r.sessionRepo, r.paymentRepo, r.patientRepo).execute("nope", true)).rejects.toThrow("Session not found");
+  });
+});
+
+describe("session fee and no-show policy", () => {
+  const clinicWith = (noShowFeePercent: number): ClinicProfileRepository => ({
+    get: async () => ({ id: "c", clinicName: "C", psychologistName: "", ...CLINIC_PROFILE_DEFAULTS, noShowFeePercent, createdAt: new Date(), updatedAt: new Date() }),
+    save: async () => {},
+  });
+
+  it("charges the session's own fee, even for monthly patients", async () => {
+    const r = repos();
+    r.patients.set("m", patient("m", PaymentFrequency.MONTHLY, 600000));
+    r.sessions.set("s1", { ...session("s1", "m"), fee: 250000 });
+    const { charge } = await new MarkSessionAttendance(r.sessionRepo, r.paymentRepo, r.patientRepo).execute("s1", true);
+    expect(charge?.amount).toBe(250000);
+  });
+
+  it("charges the no-show percentage and switches the charge with attendance", async () => {
+    const r = repos();
+    r.patients.set("ana", patient("ana", PaymentFrequency.PER_SESSION, 150000));
+    r.sessions.set("s1", session("s1", "ana"));
+    const useCase = new MarkSessionAttendance(r.sessionRepo, r.paymentRepo, r.patientRepo, clinicWith(50));
+
+    const noShow = (await useCase.execute("s1", false)).charge!;
+    expect(noShow).toMatchObject({ amount: 75000, status: PaymentStatus.PENDING, notes: NO_SHOW_CHARGE_NOTE });
+    const attended = (await useCase.execute("s1", true)).charge!;
+    expect(attended.id).toBe(noShow.id);
+    expect(attended).toMatchObject({ amount: 150000, notes: "" });
+    expect(r.payments.size).toBe(1);
+  });
+
+  it("does not charge no-shows at 0%", async () => {
+    const r = repos();
+    r.patients.set("ana", patient("ana", PaymentFrequency.PER_SESSION, 150000));
+    r.sessions.set("s1", session("s1", "ana"));
+    const { charge } = await new MarkSessionAttendance(r.sessionRepo, r.paymentRepo, r.patientRepo, clinicWith(0)).execute("s1", false);
+    expect(charge).toBeNull();
   });
 });
 

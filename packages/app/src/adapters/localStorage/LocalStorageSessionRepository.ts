@@ -11,6 +11,9 @@ interface SessionRow {
   notes: string;
   status: string;
   cancelReason?: string | null;
+  typeId?: string | null;
+  fee?: number | null;
+  videoLink?: string;
   createdAt: string;
   updatedAt: string;
 }
@@ -62,6 +65,9 @@ export class LocalStorageSessionRepository implements SessionRepository {
       notes: session.notes,
       status: session.status,
       cancelReason: session.cancelReason,
+      typeId: session.typeId,
+      fee: session.fee,
+      videoLink: session.videoLink,
       createdAt: session.createdAt.toISOString(),
       updatedAt: session.updatedAt.toISOString(),
     };
@@ -83,6 +89,9 @@ export class LocalStorageSessionRepository implements SessionRepository {
       notes: row.notes,
       status: row.status as any,
       cancelReason: (row.cancelReason ?? null) as any,
+      typeId: row.typeId ?? null,
+      fee: row.fee ?? null,
+      videoLink: row.videoLink ?? "",
       createdAt: new Date(row.createdAt),
       updatedAt: new Date(row.updatedAt),
     };

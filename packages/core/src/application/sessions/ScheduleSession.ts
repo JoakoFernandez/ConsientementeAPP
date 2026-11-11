@@ -16,6 +16,9 @@ export class ScheduleSession {
       notes: input.notes ?? "",
       status: input.status ?? SessionStatus.WAITING_CONFIRMATION,
       cancelReason: input.status === SessionStatus.CANCELLED ? input.cancelReason ?? CancelReason.REMOVED : null,
+      typeId: input.typeId ?? null,
+      fee: input.fee ?? null,
+      videoLink: (input.videoLink ?? "").trim(),
       createdAt: new Date(),
       updatedAt: new Date(),
     };
@@ -31,4 +34,7 @@ export interface ScheduleSessionInput {
   notes?: string;
   status?: SessionStatus;
   cancelReason?: CancelReason;
+  typeId?: string | null;
+  fee?: number | null;
+  videoLink?: string;
 }

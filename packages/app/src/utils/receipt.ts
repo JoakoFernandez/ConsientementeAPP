@@ -1,4 +1,4 @@
-import { ClinicProfile, Patient, Payment, numberToSpanishWords } from "@consientemente/core";
+import { ClinicProfile, Patient, Payment, numberToSpanishWords, NO_SHOW_CHARGE_NOTE } from "@consientemente/core";
 import { t } from "../i18n";
 import { useSettingsStore } from "../stores/settingsStore";
 import { formatDate } from "./date";
@@ -14,7 +14,7 @@ export function receiptHtml(payment: Payment, patient: Patient | null, profile: 
   const e = (s: string | null | undefined) => escapeHtml(s ?? "");
   const currencyWord = useSettingsStore.getState().currency === "USD" ? t("receipt.dollars") : t("receipt.guaranies");
   const concept = payment.sessionId
-    ? t("receipt.conceptSession", { date: formatDate(new Date(payment.date)) })
+    ? t(payment.notes === NO_SHOW_CHARGE_NOTE ? "receipt.conceptNoShow" : "receipt.conceptSession", { date: formatDate(new Date(payment.date)) })
     : t("receipt.conceptGeneric", { frequency: getFrequencyLabel(payment.frequency) });
   const number = String(payment.receiptNumber ?? 0).padStart(6, "0");
   const header = [profile?.psychologistName, profile?.ruc && `RUC ${profile.ruc}`, profile?.address, profile?.phone]

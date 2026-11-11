@@ -16,6 +16,10 @@ import {
   vaultExists,
 } from "../../src/adapters/localStorage/vault";
 import { AUTO_LOCK_OPTIONS } from "../../src/stores/settingsStore";
+import { useSessionTypeStore } from "../../src/stores/sessionTypeStore";
+import { SessionTypeModal } from "../../src/components/SessionTypeModal";
+import { SessionType } from "@consientemente/core";
+import { formatCurrency } from "../../src/utils/formatters";
 import { formatDate, fromDateKey } from "../../src/utils/date";
 import { CalendarException } from "@consientemente/core";
 import { setLanguage, getLanguage, t, Language } from "../../src/i18n";
@@ -40,12 +44,27 @@ export default function Settings() {
   const [ruc, setRuc] = useState(profile?.ruc ?? "");
   const [address, setAddress] = useState(profile?.address ?? "");
   const [clinicPhone, setClinicPhone] = useState(profile?.phone ?? "");
+  const { types: sessionTypes, load: loadSessionTypes } = useSessionTypeStore();
+  const [editingType, setEditingType] = useState<{ type: SessionType | null } | null>(null);
+  const [noShowText, setNoShowText] = useState(String(profile?.noShowFeePercent ?? 0));
+  const [defaultLink, setDefaultLink] = useState(profile?.defaultVideoLink ?? "");
   const { exceptions, load: loadExceptions } = useCalendarExceptionStore();
   const [lang, setLang] = useState<Language>(getLanguage());
   const [clinicName, setClinicName] = useState(profile?.clinicName ?? "");
   const [psychologistName, setPsychologistName] = useState(profile?.psychologistName ?? "");
 
-  useEffect(() => { getStatus(); loadExceptions(); }, []);
+  useEffect(() => { getStatus(); loadExceptions(); loadSessionTypes(); }, []);
+
+  async function handleSaveSessionPolicy() {
+    const percent = Number(noShowText.replace(",", "."));
+    if (defaultLink.trim() && !/^https:\/\/\S+$/.test(defaultLink.trim())) return showAlert(t("common.error"), t("sessionType.invalidLink"));
+    try {
+      await updateSettings({ noShowFeePercent: percent, defaultVideoLink: defaultLink });
+      showAlert(t("noShow.title"), t("settings.saved"));
+    } catch (e: any) {
+      showAlert(t("common.error"), e?.message || String(e));
+    }
+  }
 
   async function handleExportBackup() {
     if (backupPassword.length < 8) return showAlert(t("common.error"), t("backup.tooShort"));
@@ -116,6 +135,8 @@ export default function Settings() {
       setRuc(profile.ruc);
       setAddress(profile.address);
       setClinicPhone(profile.phone);
+      setNoShowText(String(profile.noShowFeePercent));
+      setDefaultLink(profile.defaultVideoLink);
     }
   }, [profile]);
 
@@ -161,6 +182,58 @@ export default function Settings() {
           <Text style={styles.saveBtnText}>{t("common.save")}</Text>
         </TouchableOpacity>
       </View>
+
+      <View style={styles.section}>
+        <Text style={styles.sectionTitle}>{t("sessionType.title")}</Text>
+        {sessionTypes.map((ty) => (
+          <View key={ty.id} style={styles.exceptionRow}>
+            <View style={{ flex: 1 }}>
+              <Text style={[styles.infoText, !ty.isActive && { color: colors.textMuted }]}>
+                {ty.name} · {ty.duration} min · {ty.fee > 0 ? formatCurrency(ty.fee) : t("sessionType.patientFee")}
+                {ty.isOnline ? " · Online" : ""}
+                {!ty.isActive ? ` · ${t("sessionType.inactive")}` : ""}
+              </Text>
+            </View>
+            <TouchableOpacity onPress={() => setEditingType({ type: ty })} style={styles.removeBtn}>
+              <Text style={[styles.removeText, { color: colors.primaryDark }]}>{t("common.edit")}</Text>
+            </TouchableOpacity>
+          </View>
+        ))}
+        <TouchableOpacity style={[styles.langBtn, { marginTop: 10 }]} onPress={() => setEditingType({ type: null })}>
+          <Text style={styles.langText}>+ {t("sessionType.new")}</Text>
+        </TouchableOpacity>
+
+        <Text style={[styles.sectionTitle, { marginTop: 18 }]}>{t("noShow.title")}</Text>
+        <Text style={styles.syncLabel}>{t("noShow.text")}</Text>
+        <View style={[styles.langRow, { marginTop: 8 }]}>
+          {["0", "50", "100"].map((v) => (
+            <TouchableOpacity key={v} style={[styles.langBtn, noShowText === v && styles.langActive]} onPress={() => setNoShowText(v)}>
+              <Text style={[styles.langText, noShowText === v && styles.langTextActive]}>{v}%</Text>
+            </TouchableOpacity>
+          ))}
+          <TextInput
+            style={[styles.input, { flex: 1 }]}
+            value={noShowText}
+            onChangeText={(v) => setNoShowText(v.replace(/[^\d.,]/g, ""))}
+            keyboardType="numeric"
+            placeholder={t("noShow.custom")}
+            placeholderTextColor={colors.textMuted}
+          />
+        </View>
+        <Text style={styles.label}>{t("noShow.defaultLink")}</Text>
+        <TextInput
+          style={styles.input}
+          value={defaultLink}
+          onChangeText={setDefaultLink}
+          autoCapitalize="none"
+          placeholder="https://meet.google.com/…"
+          placeholderTextColor={colors.textMuted}
+        />
+        <TouchableOpacity style={styles.saveBtn} onPress={handleSaveSessionPolicy}>
+          <Text style={styles.saveBtnText}>{t("common.save")}</Text>
+        </TouchableOpacity>
+      </View>
+      <SessionTypeModal visible={editingType !== null} type={editingType?.type ?? null} onClose={() => setEditingType(null)} />
 
       {vaultActive && (
         <View style={styles.section}>

@@ -9,7 +9,7 @@ import { CalendarGrid } from "../../src/components/CalendarGrid";
 import { DateDetailPanel, DayAction } from "../../src/components/DateDetailPanel";
 import { TimeOffModal, TimeOffMode } from "../../src/components/TimeOffModal";
 import { useCalendarExceptionStore } from "../../src/stores/calendarExceptionStore";
-import { SessionFormModal } from "../../src/components/SessionFormModal";
+import { SessionFormModal, SessionFormInput } from "../../src/components/SessionFormModal";
 import { t } from "../../src/i18n";
 import { askConfirm, showAlert } from "../../src/utils/alert";
 import { formatDate, getMonthNames, getMonthRange, isSameDay, toDateKey } from "../../src/utils/date";
@@ -26,6 +26,7 @@ import { markWorkingDay, removeDayOff } from "../../src/utils/dayOff";
 import { birthdayKeysInRange, birthdaysOn } from "../../src/utils/birthdays";
 import { useSettingsStore } from "../../src/stores/settingsStore";
 import { NoteEditorModal } from "../../src/components/NoteEditorModal";
+import { useSessionTypeStore } from "../../src/stores/sessionTypeStore";
 import { createClinicalNoteRepository } from "../../src/adapters/repositoryFactory";
 import { ClinicalNote } from "@consientemente/core";
 
@@ -39,6 +40,7 @@ export default function Calendar() {
   // Subscribing to `exceptions` re-renders the calendar when vacations/holiday changes are edited.
   const { exceptions, load: loadExceptions } = useCalendarExceptionStore();
   const showBirthdays = useSettingsStore((s) => s.showBirthdays);
+  const { types: sessionTypes, load: loadSessionTypes } = useSessionTypeStore();
   const [loading, setLoading] = useState(true);
   const [showSessionModal, setShowSessionModal] = useState(false);
   const [timeOffMode, setTimeOffMode] = useState<TimeOffMode | null>(null);
@@ -69,7 +71,7 @@ export default function Calendar() {
     setLoading(true);
     loadedMonthKey.current = null;
     const { from, to } = getMonthRange(currentMonth);
-    await Promise.all([loadPatients(), loadSessions(from, to), loadExceptions()]);
+    await Promise.all([loadPatients(), loadSessions(from, to), loadExceptions(), loadSessionTypes()]);
     loadedMonthKey.current = toDateKey(from);
     await ensureScheduleSessions(useCalendarStore.getState().selectedDate);
     setLoading(false);
@@ -213,13 +215,16 @@ export default function Calendar() {
     dayActions.push({ label: t("dayOff.markHoliday"), onPress: () => setTimeOffMode("holiday") });
   }
 
-  async function createSession(input: { patientId: string; date: Date; duration: number; notes?: string }) {
+  async function createSession(input: SessionFormInput) {
     if (!(await confirmBookingOn(input.date))) return;
     await schedule({
       patientId: input.patientId,
       date: input.date,
       duration: input.duration,
       notes: input.notes,
+      typeId: input.typeId,
+      fee: input.fee,
+      videoLink: input.videoLink,
       status: SessionStatus.WAITING_CONFIRMATION,
     });
   }
@@ -286,6 +291,7 @@ export default function Calendar() {
               onReactivate={(s) => setStatus(s.id, SessionStatus.WAITING_CONFIRMATION)}
               onMarkAttendance={(s, attended) => markAttendance(s.id, attended)}
               sessionsWithNotes={sessionsWithNotes}
+              typeNames={Object.fromEntries(sessionTypes.map((ty) => [ty.id, ty.name]))}
               onOpenNote={(s) => setNoteTarget({ session: s, note: dayNotes.find((n) => n.sessionId === s.id) ?? null })}
             />
           </ScrollView>

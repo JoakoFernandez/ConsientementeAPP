@@ -20,6 +20,7 @@ const sample = (): BackupTables => ({
   payments: [{ id: "pay1", patientId: "p1", date: "2026-11-11T18:00:00.000Z", amount: 150000 }],
   calendar_exceptions: [{ id: "e1", kind: "VACATION", startDate: "2027-01-05", endDate: "2027-01-20" }],
   clinical_notes: [{ id: "n1", patientId: "p1", date: "2026-11-11T18:00:00.000Z", content: "confidencial" }],
+  session_types: [{ id: "t1", name: "Individual" }],
 });
 
 describe("backup", () => {
@@ -29,7 +30,7 @@ describe("backup", () => {
     expect(exported.format).toBe(BACKUP_FORMAT);
     expect(exported.exportedAt).toBe("2026-11-11T12:00:00.000Z");
 
-    const target = memoryPort({ clinic_profile: [], patients: [], sessions: [], payments: [], calendar_exceptions: [], clinical_notes: [] });
+    const target = memoryPort({ clinic_profile: [], patients: [], sessions: [], payments: [], calendar_exceptions: [], clinical_notes: [], session_types: [] });
     const counts = await new ImportBackup(target).execute(JSON.parse(JSON.stringify(exported)));
     expect(target.tables).toEqual(sample());
     expect(counts.patients).toBe(1);
@@ -46,9 +47,10 @@ describe("backup", () => {
   });
 
   it("accepts version-1 backups made before clinical notes existed", () => {
-    const { clinical_notes, ...older } = sample();
+    const { clinical_notes, session_types, ...older } = sample();
     const data = validateBackupData({ format: BACKUP_FORMAT, version: 1, exportedAt: "", tables: older });
     expect(data.tables.clinical_notes).toEqual([]);
+    expect(data.tables.session_types).toEqual([]);
   });
 
   it("requires every table", () => {

@@ -1,16 +1,23 @@
 import React, { useEffect, useState } from "react";
 import { Modal, View, Text, TextInput, TouchableOpacity, ScrollView, StyleSheet, KeyboardAvoidingView, Platform } from "react-native";
-import { Patient } from "@consientemente/core";
+import { Patient, SessionType } from "@consientemente/core";
 import { t } from "../i18n";
 import { showAlert } from "../utils/alert";
 import { colors, radius, cardShadow } from "../theme";
 import { toDateText, parseDateText } from "../utils/date";
+import { currencySymbol, formatCurrency, parseAmount } from "../utils/formatters";
+import { useSessionTypeStore } from "../stores/sessionTypeStore";
+import { useClinicStore } from "../stores/clinicStore";
 
 export interface SessionFormInput {
   patientId: string;
   date: Date;
   duration: number;
   notes?: string;
+  typeId?: string | null;
+  /** null = the patient's own fee. */
+  fee?: number | null;
+  videoLink?: string;
 }
 
 interface SessionFormModalProps {
@@ -44,6 +51,13 @@ export function SessionFormModal({
   const [duration, setDuration] = useState("50");
   const [notes, setNotes] = useState("");
   const [saving, setSaving] = useState(false);
+  const { types, load: loadTypes } = useSessionTypeStore();
+  const defaultVideoLink = useClinicStore((s) => s.profile?.defaultVideoLink ?? "");
+  const [typeId, setTypeId] = useState<string | null>(null);
+  const [feeText, setFeeText] = useState("");
+  const [videoLink, setVideoLink] = useState("");
+  const activeTypes = types.filter((ty) => ty.isActive);
+  const selectedType = types.find((ty) => ty.id === typeId) ?? null;
 
   useEffect(() => {
     if (visible) {
@@ -52,9 +66,25 @@ export function SessionFormModal({
       setTimeText("09:00");
       setDuration("50");
       setNotes("");
+      setTypeId(null);
+      setFeeText("");
+      setVideoLink("");
+      loadTypes();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [visible]);
+
+  // Choosing a type fills its duration, its fee (if it has one) and, for online types, the default link.
+  function chooseType(type: SessionType) {
+    if (type.id === typeId) {
+      setTypeId(null);
+      return;
+    }
+    setTypeId(type.id);
+    setDuration(String(type.duration));
+    setFeeText(type.fee > 0 ? String(type.fee) : "");
+    setVideoLink(type.isOnline ? videoLink || defaultVideoLink : "");
+  }
 
   function reset() {
     setPatientId(selectedPatient?.id ?? "");
@@ -90,10 +120,20 @@ export function SessionFormModal({
       showAlert(t("common.error"), t("session.invalidDuration"));
       return;
     }
+    const fee = feeText.trim() === "" ? null : parseAmount(feeText);
+    if (fee !== null && (Number.isNaN(fee) || fee < 0)) {
+      showAlert(t("common.error"), t("patient.invalidAmount"));
+      return;
+    }
+    const link = selectedType?.isOnline ? videoLink.trim() : "";
+    if (link && !/^https:\/\/\S+$/.test(link)) {
+      showAlert(t("common.error"), t("sessionType.invalidLink"));
+      return;
+    }
     numDate.setHours(parseInt(tMatch[1], 10), parseInt(tMatch[2], 10), 0, 0);
     setSaving(true);
     try {
-      await onCreate({ patientId: pId, date: numDate, duration: dur, notes });
+      await onCreate({ patientId: pId, date: numDate, duration: dur, notes, typeId, fee, videoLink: link });
       close();
     } catch (e: any) {
       showAlert(t("common.error"), e?.message || String(e));
@@ -106,6 +146,7 @@ export function SessionFormModal({
     <Modal visible={visible} transparent animationType="fade" onRequestClose={close}>
       <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={styles.overlay}>
         <View style={styles.card}>
+          <ScrollView>
           <Text style={styles.title}>{t("session.new")}</Text>
 
           {!selectedPatient && (
@@ -125,6 +166,25 @@ export function SessionFormModal({
                   </TouchableOpacity>
                 ))}
               </ScrollView>
+            </>
+          )}
+
+          {activeTypes.length > 0 && (
+            <>
+              <Text style={styles.label}>{t("sessionType.type")}</Text>
+              <View style={styles.typeRow}>
+                {activeTypes.map((ty) => (
+                  <TouchableOpacity
+                    key={ty.id}
+                    style={[styles.typeChip, typeId === ty.id && styles.typeChipActive]}
+                    onPress={() => chooseType(ty)}
+                  >
+                    <Text style={[styles.typeChipText, typeId === ty.id && styles.typeChipTextActive]}>
+                      {ty.name} · {ty.duration}′{ty.fee > 0 ? ` · ${formatCurrency(ty.fee)}` : ""}
+                    </Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
             </>
           )}
 
@@ -168,6 +228,32 @@ export function SessionFormModal({
             </View>
           </View>
 
+          <Text style={styles.label}>
+            {t("sessionType.sessionFee")} ({currencySymbol()})
+          </Text>
+          <TextInput
+            style={styles.input}
+            value={feeText}
+            onChangeText={(v) => setFeeText(v.replace(/[^\d.,]/g, ""))}
+            keyboardType="numeric"
+            placeholder={t("sessionType.sessionFeeHint")}
+            placeholderTextColor={colors.textMuted}
+          />
+
+          {selectedType?.isOnline && (
+            <>
+              <Text style={styles.label}>{t("sessionType.videoLink")}</Text>
+              <TextInput
+                style={styles.input}
+                value={videoLink}
+                onChangeText={setVideoLink}
+                autoCapitalize="none"
+                placeholder="https://meet.google.com/…"
+                placeholderTextColor={colors.textMuted}
+              />
+            </>
+          )}
+
           <Text style={styles.label}>{t("patient.notes")}</Text>
           <TextInput
             style={[styles.input, styles.textArea]}
@@ -190,6 +276,7 @@ export function SessionFormModal({
               <Text style={styles.saveText}>{t("common.save")}</Text>
             </TouchableOpacity>
           </View>
+          </ScrollView>
         </View>
       </KeyboardAvoidingView>
     </Modal>
@@ -208,6 +295,9 @@ const styles = StyleSheet.create({
     borderRadius: radius.lg,
     padding: radius.lg,
     maxHeight: "88%",
+    width: "100%",
+    maxWidth: 560,
+    alignSelf: "center",
     ...cardShadow,
   },
   title: { fontSize: 18, fontWeight: "700", color: colors.text, marginBottom: radius.md },
@@ -234,6 +324,11 @@ const styles = StyleSheet.create({
   },
   quickBtnText: { color: colors.primaryDark, fontSize: 13, fontWeight: "700" },
   pickerList: { maxHeight: 180 },
+  typeRow: { flexDirection: "row", flexWrap: "wrap", gap: 6, marginBottom: 4 },
+  typeChip: { paddingHorizontal: 10, paddingVertical: 6, borderRadius: radius.sm, backgroundColor: colors.surfaceMuted },
+  typeChipActive: { backgroundColor: colors.primary },
+  typeChipText: { fontSize: 13, color: colors.textSecondary, fontWeight: "600" },
+  typeChipTextActive: { color: colors.white },
   patientRow: {
     paddingVertical: 8,
     paddingHorizontal: 12,

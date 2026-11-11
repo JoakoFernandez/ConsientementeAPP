@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from "react";
-import { View, Text, StyleSheet, TouchableOpacity } from "react-native";
+import { View, Text, StyleSheet, TouchableOpacity, Linking } from "react-native";
 import { Session, Patient, SessionStatus, CancelReason } from "@consientemente/core";
 import { formatTime, formatDate } from "../utils/date";
 import { BirthdayInfo } from "../utils/birthdays";
@@ -35,6 +35,8 @@ interface DayPlanPanelProps {
   /** Sessions that already have a clinical note. */
   sessionsWithNotes: Set<string>;
   onOpenNote: (session: Session) => void;
+  /** SessionType id -> name. */
+  typeNames: Record<string, string>;
 }
 
 export function DateDetailPanel({
@@ -54,6 +56,7 @@ export function DateDetailPanel({
   onMarkAttendance,
   sessionsWithNotes,
   onOpenNote,
+  typeNames,
 }: DayPlanPanelProps) {
   const [showAddList, setShowAddList] = useState(false);
 
@@ -203,6 +206,7 @@ export function DateDetailPanel({
                   <Text style={[styles.patientName, cancelled && styles.cancelledText]}>{getPatientName(s.patientId)}</Text>
                   <Text style={styles.sessionTime}>
                     {formatTime(new Date(s.date))} · {s.duration}min
+                    {s.typeId && typeNames[s.typeId] ? ` · ${typeNames[s.typeId]}` : ""}
                     {cancelled
                       ? ` · ${t(s.cancelReason === CancelReason.VACATION ? "dayOff.cancelledVacation" : "dayOff.cancelledHoliday")}`
                       : ""}
@@ -221,6 +225,11 @@ export function DateDetailPanel({
               {!cancelled && (hasStarted(s) ? renderAttendanceChips(s) : renderStatusChips(s))}
               <View style={styles.cardFooter}>
                 {!cancelled && !hasStarted(s) && renderReminder(s)}
+                {!cancelled && s.videoLink ? (
+                  <TouchableOpacity style={styles.joinBtn} onPress={() => Linking.openURL(s.videoLink)}>
+                    <Text style={styles.joinText}>▶ {t("sessionType.join")}</Text>
+                  </TouchableOpacity>
+                ) : null}
                 {!cancelled && (
                   <TouchableOpacity style={styles.noteBtn} onPress={() => onOpenNote(s)}>
                     <Text style={styles.noteBtnText}>{sessionsWithNotes.has(s.id) ? t("notes.sessionHasNote") : t("notes.session")}</Text>
@@ -343,6 +352,8 @@ const styles = StyleSheet.create({
   sessionTime: { fontSize: 13, color: colors.textSecondary, marginTop: 2 },
   removeBtn: { paddingHorizontal: 8, paddingVertical: 4 },
   removeText: { color: colors.danger, fontSize: 12, fontWeight: "600" },
+  joinBtn: { alignSelf: "flex-start", marginTop: 8, backgroundColor: colors.infoLight, borderRadius: radius.sm, paddingHorizontal: 10, paddingVertical: 5 },
+  joinText: { color: colors.infoText, fontSize: 12, fontWeight: "700" },
   cardFooter: { flexDirection: "row", gap: 8, alignItems: "center" },
   noteBtn: {
     alignSelf: "flex-start",

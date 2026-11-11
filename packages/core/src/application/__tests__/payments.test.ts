@@ -295,7 +295,7 @@ describe("GetDashboardData", () => {
     const todayEnd = new Date(todayStart.getTime() + 86400000);
 
     vi.mocked(sessionRepo.findByDateRange).mockResolvedValue([
-      { id: "s1", patientId: "p1", date: today, duration: 50, notes: "", status: SessionStatus.SCHEDULED, cancelReason: null, createdAt: new Date(), updatedAt: new Date() },
+      { id: "s1", patientId: "p1", date: today, duration: 50, notes: "", status: SessionStatus.SCHEDULED, cancelReason: null, typeId: null, fee: null, videoLink: "", createdAt: new Date(), updatedAt: new Date() },
     ]);
 
     vi.mocked(paymentRepo.findPending).mockResolvedValue([
@@ -320,8 +320,8 @@ describe("GetDashboardData", () => {
     const today = new Date();
 
     vi.mocked(sessionRepo.findByDateRange).mockResolvedValue([
-      { id: "s1", patientId: "p1", date: today, duration: 50, notes: "", status: SessionStatus.CONFIRMED, cancelReason: null, createdAt: new Date(), updatedAt: new Date() },
-      { id: "s2", patientId: "p2", date: today, duration: 50, notes: "", status: SessionStatus.CANCELLED, cancelReason: null, createdAt: new Date(), updatedAt: new Date() },
+      { id: "s1", patientId: "p1", date: today, duration: 50, notes: "", status: SessionStatus.CONFIRMED, cancelReason: null, typeId: null, fee: null, videoLink: "", createdAt: new Date(), updatedAt: new Date() },
+      { id: "s2", patientId: "p2", date: today, duration: 50, notes: "", status: SessionStatus.CANCELLED, cancelReason: null, typeId: null, fee: null, videoLink: "", createdAt: new Date(), updatedAt: new Date() },
     ]);
 
     const data = await new GetDashboardData(paymentRepo, sessionRepo).execute();

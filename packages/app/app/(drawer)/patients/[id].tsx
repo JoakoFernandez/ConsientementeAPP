@@ -6,7 +6,7 @@ import { useSessionStore } from "../../../src/stores/sessionStore";
 import { usePaymentStore } from "../../../src/stores/paymentStore";
 import { GetPatientBalance, PatientBalance, OVERDUE_AFTER_DAYS } from "@consientemente/core";
 import { createPaymentRepository } from "../../../src/adapters/repositoryFactory";
-import { SessionFormModal } from "../../../src/components/SessionFormModal";
+import { SessionFormModal, SessionFormInput } from "../../../src/components/SessionFormModal";
 import { formatCurrency, getFrequencyLabel, getStatusColor, getStatusLabel, getInvoiceLabel, getWeekDayLabel } from "../../../src/utils/formatters";
 import { formatDate, formatTime, fromDateKey } from "../../../src/utils/date";
 import { displayAge } from "../../../src/utils/birthdays";
@@ -15,7 +15,7 @@ import { setDocumentTitle } from "../../../src/utils/documentTitle";
 import { PaymentMethodModal } from "../../../src/components/PaymentMethodModal";
 import { openReceipt } from "../../../src/utils/receipt";
 import { useClinicStore } from "../../../src/stores/clinicStore";
-import { PaymentMethod, ClinicalNote } from "@consientemente/core";
+import { PaymentMethod, ClinicalNote, NO_SHOW_CHARGE_NOTE } from "@consientemente/core";
 import { NoteEditorModal } from "../../../src/components/NoteEditorModal";
 import { useClinicalNoteStore } from "../../../src/stores/clinicalNoteStore";
 import { getPaymentMethodLabel } from "../../../src/utils/formatters";
@@ -62,12 +62,15 @@ export default function PatientDetail() {
     setLoading(false);
   }
 
-  async function createSession(input: { patientId: string; date: Date; duration: number; notes?: string }) {
+  async function createSession(input: SessionFormInput) {
     await schedule({
       patientId: input.patientId,
       date: input.date,
       duration: input.duration,
       notes: input.notes,
+      typeId: input.typeId,
+      fee: input.fee,
+      videoLink: input.videoLink,
       status: "WAITING_CONFIRMATION" as any,
     });
     await loadSessions(id);
@@ -254,7 +257,7 @@ export default function PatientDetail() {
             </View>
           </View>
           <Text style={styles.itemDetail}>
-            {p.sessionId ? t("balance.sessionCharge") : getFrequencyLabel(p.frequency)} · {getInvoiceLabel(p.invoiceStatus)}
+            {p.sessionId ? (p.notes === NO_SHOW_CHARGE_NOTE ? t("noShow.charge") : t("balance.sessionCharge")) : getFrequencyLabel(p.frequency)} · {getInvoiceLabel(p.invoiceStatus)}
             {p.method ? ` · ${getPaymentMethodLabel(p.method)}` : ""}
           </Text>
           {p.status !== "PAID" ? (

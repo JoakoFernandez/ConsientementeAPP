@@ -38,9 +38,9 @@ export class SqliteSessionRepository implements SessionRepository {
   async save(session: Session): Promise<void> {
     const db = await getDatabase();
     const existing = await this.findById(session.id);
-    const cols = ["id","patientId","date","duration","notes","status","cancelReason","createdAt","updatedAt"];
+    const cols = ["id","patientId","date","duration","notes","status","cancelReason","typeId","fee","videoLink","createdAt","updatedAt"];
     const vals = [session.id, session.patientId, session.date.toISOString(), session.duration,
-      session.notes, session.status, session.cancelReason, session.createdAt.toISOString(), session.updatedAt.toISOString()];
+      session.notes, session.status, session.cancelReason, session.typeId, session.fee, session.videoLink, session.createdAt.toISOString(), session.updatedAt.toISOString()];
     if (existing) {
       const setClauses = cols.slice(1).map((c) => `${c}=?`).join(",");
       await db.runAsync(`UPDATE sessions SET ${setClauses} WHERE id=?`, ...vals.slice(1), session.id);
@@ -64,6 +64,9 @@ export class SqliteSessionRepository implements SessionRepository {
       notes: row.notes,
       status: row.status,
       cancelReason: row.cancelReason ?? null,
+      typeId: row.typeId ?? null,
+      fee: row.fee ?? null,
+      videoLink: row.videoLink ?? "",
       createdAt: new Date(row.createdAt),
       updatedAt: new Date(row.updatedAt),
     };

@@ -1,4 +1,7 @@
 import { Payment } from "../../domain/entities/Payment";
+import { Session } from "../../domain/entities/Session";
+import { Patient } from "../../domain/entities/Patient";
+import { ClinicProfileRepository } from "../../domain/ports/ClinicProfileRepository";
 import { PatientRepository } from "../../domain/ports/PatientRepository";
 import { PaymentRepository } from "../../domain/ports/PaymentRepository";
 import { SessionRepository } from "../../domain/ports/SessionRepository";
@@ -7,10 +10,23 @@ import { PaymentStatus } from "../../domain/value-objects/PaymentStatus";
 import { SessionStatus } from "../../domain/value-objects/SessionStatus";
 import { RegisterPayment } from "../payments/RegisterPayment";
 
+/** Marker stored in Payment.notes for the charge of a missed session. */
+export const NO_SHOW_CHARGE_NOTE = "NO_SHOW";
+
 /**
- * Records whether the patient attended. Attended sessions of PER_SESSION patients get a PENDING
- * charge for the patient's fee (once per session); switching to "did not attend" removes that charge
- * if it has not been paid yet.
+ * Fee of a session: the fee agreed for it, otherwise the patient's fee when they pay per session.
+ * Monthly/weekly patients are not charged per session unless the session has its own fee.
+ */
+export function sessionFee(session: Session, patient: Patient | null): number {
+  if (session.fee !== null && session.fee !== undefined) return session.fee;
+  if (patient && patient.paymentFrequency === PaymentFrequency.PER_SESSION) return patient.paymentAmount;
+  return 0;
+}
+
+/**
+ * Records attendance and keeps the session's single charge in line with it:
+ * attended -> the full fee; no-show -> the practice's no-show percentage of it (none at 0%).
+ * A charge that was already paid is never changed or removed.
  */
 export class MarkSessionAttendance {
   private readonly registerPayment: RegisterPayment;
@@ -19,6 +35,7 @@ export class MarkSessionAttendance {
     private readonly sessionRepo: SessionRepository,
     private readonly paymentRepo: PaymentRepository,
     private readonly patientRepo: PatientRepository,
+    private readonly clinicRepo?: ClinicProfileRepository,
   ) {
     this.registerPayment = new RegisterPayment(paymentRepo);
   }
@@ -33,24 +50,31 @@ export class MarkSessionAttendance {
     await this.sessionRepo.save(session);
 
     const existing = (await this.paymentRepo.findByPatientId(session.patientId)).find((p) => p.sessionId === session.id) ?? null;
-
-    if (!attended) {
-      if (existing && existing.status !== PaymentStatus.PAID) await this.paymentRepo.delete(existing.id);
-      return { charge: null };
-    }
-    if (existing) return { charge: existing };
+    if (existing?.status === PaymentStatus.PAID) return { charge: existing };
 
     const patient = await this.patientRepo.findById(session.patientId);
-    if (!patient || patient.paymentFrequency !== PaymentFrequency.PER_SESSION || patient.paymentAmount <= 0) {
+    const fee = sessionFee(session, patient);
+    const percent = attended ? 100 : (await this.clinicRepo?.get())?.noShowFeePercent ?? 0;
+    const amount = Math.round((fee * percent) / 100);
+    const notes = attended ? "" : NO_SHOW_CHARGE_NOTE;
+
+    if (amount <= 0) {
+      if (existing) await this.paymentRepo.delete(existing.id);
       return { charge: null };
     }
+    if (existing) {
+      const updated = { ...existing, amount, notes, updatedAt: new Date() };
+      await this.paymentRepo.save(updated);
+      return { charge: updated };
+    }
     const charge = await this.registerPayment.execute({
-      patientId: patient.id,
+      patientId: session.patientId,
       sessionId: session.id,
-      amount: patient.paymentAmount,
+      amount,
       date: session.date,
       frequency: PaymentFrequency.PER_SESSION,
       status: PaymentStatus.PENDING,
+      notes,
     });
     return { charge };
   }

@@ -33,6 +33,9 @@ async function migrateDatabase(database: SQLite.SQLiteDatabase): Promise<void> {
   await ensureColumn(database, "payments", "sessionId", "TEXT");
   await ensureColumn(database, "patients", "phone", "TEXT DEFAULT ''");
   await ensureColumn(database, "payments", "method", "TEXT");
+  await ensureColumn(database, "sessions", "typeId", "TEXT");
+  await ensureColumn(database, "sessions", "fee", "REAL");
+  await ensureColumn(database, "sessions", "videoLink", "TEXT DEFAULT ''");
   await ensureColumn(database, "payments", "receiptNumber", "INTEGER");
   for (const [column, definition] of [
     ["ruc", "TEXT DEFAULT ''"], ["address", "TEXT DEFAULT ''"], ["phone", "TEXT DEFAULT ''"],
@@ -128,6 +131,17 @@ async function initializeDatabase(database: SQLite.SQLiteDatabase): Promise<void
       createdAt TEXT NOT NULL,
       updatedAt TEXT NOT NULL,
       FOREIGN KEY (patientId) REFERENCES patients(id)
+    );
+
+    CREATE TABLE IF NOT EXISTS session_types (
+      id TEXT PRIMARY KEY,
+      name TEXT NOT NULL,
+      duration INTEGER NOT NULL,
+      fee REAL NOT NULL DEFAULT 0,
+      isOnline INTEGER NOT NULL DEFAULT 0,
+      isActive INTEGER NOT NULL DEFAULT 1,
+      createdAt TEXT NOT NULL,
+      updatedAt TEXT NOT NULL
     );
 
     CREATE TABLE IF NOT EXISTS clinic_profile (

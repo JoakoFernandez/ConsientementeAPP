@@ -5,6 +5,7 @@ export const BACKUP_TABLES = [
   "payments",
   "calendar_exceptions",
   "clinical_notes",
+  "session_types",
 ] as const;
 export type BackupTable = (typeof BACKUP_TABLES)[number];
 export type BackupRow = Record<string, unknown>;

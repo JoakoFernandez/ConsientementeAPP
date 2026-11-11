@@ -7,6 +7,7 @@ import {
   CalendarExceptionRepository,
   BackupPort,
   ClinicalNoteRepository,
+  SessionTypeRepository,
 } from "@consientemente/core";
 import { SqlitePatientRepository } from "./sqlite/SqlitePatientRepository";
 import { SqliteSessionRepository } from "./sqlite/SqliteSessionRepository";
@@ -21,6 +22,8 @@ import { LocalStorageCalendarExceptionRepository } from "./localStorage/LocalSto
 import { LocalStorageBackupAdapter } from "./localStorage/LocalStorageBackupAdapter";
 import { LocalStorageClinicalNoteRepository } from "./localStorage/LocalStorageClinicalNoteRepository";
 import { SqliteClinicalNoteRepository } from "./sqlite/SqliteClinicalNoteRepository";
+import { LocalStorageSessionTypeRepository } from "./localStorage/LocalStorageSessionTypeRepository";
+import { SqliteSessionTypeRepository } from "./sqlite/SqliteSessionTypeRepository";
 
 export const isWeb = Platform.OS === "web";
 
@@ -42,6 +45,10 @@ export function createClinicProfileRepository(): ClinicProfileRepository {
 
 export function createClinicalNoteRepository(): ClinicalNoteRepository {
   return isWeb ? new LocalStorageClinicalNoteRepository() : new SqliteClinicalNoteRepository();
+}
+
+export function createSessionTypeRepository(): SessionTypeRepository {
+  return isWeb ? new LocalStorageSessionTypeRepository() : new SqliteSessionTypeRepository();
 }
 
 export function createCalendarExceptionRepository(): CalendarExceptionRepository {

@@ -8,7 +8,12 @@ import {
   GetSessionsByDateRange,
   MarkSessionAttendance,
 } from "@consientemente/core";
-import { createSessionRepository, createPaymentRepository, createPatientRepository } from "../adapters/repositoryFactory";
+import {
+  createSessionRepository,
+  createPaymentRepository,
+  createPatientRepository,
+  createClinicProfileRepository,
+} from "../adapters/repositoryFactory";
 
 const repo = createSessionRepository();
 const scheduleUseCase = new ScheduleSession(repo);
@@ -16,7 +21,12 @@ const completeUseCase = new CompleteSession(repo);
 const cancelUseCase = new CancelSession(repo);
 const setStatusUseCase = new SetSessionStatus(repo);
 const getByRangeUseCase = new GetSessionsByDateRange(repo);
-const attendanceUseCase = new MarkSessionAttendance(repo, createPaymentRepository(), createPatientRepository());
+const attendanceUseCase = new MarkSessionAttendance(
+  repo,
+  createPaymentRepository(),
+  createPatientRepository(),
+  createClinicProfileRepository()
+);
 
 interface SessionState {
   sessions: Session[];

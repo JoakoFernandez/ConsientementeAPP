@@ -4,7 +4,7 @@ export const BACKUP_FORMAT = "consientemente-backup";
 export const BACKUP_VERSION = 1;
 
 /** Tables added after version 1 shipped; older backup files simply do not have them. */
-const OPTIONAL_TABLES: (keyof BackupTables)[] = ["clinical_notes"];
+const OPTIONAL_TABLES: (keyof BackupTables)[] = ["clinical_notes", "session_types"];
 
 export interface BackupData {
   format: typeof BACKUP_FORMAT;
@@ -20,6 +20,7 @@ const ROW_REQUIREMENTS: Partial<Record<keyof BackupTables, string[]>> = {
   payments: ["id", "patientId", "date"],
   calendar_exceptions: ["id", "kind", "startDate", "endDate"],
   clinical_notes: ["id", "patientId", "date"],
+  session_types: ["id", "name"],
 };
 
 /** Checks the structure of a decrypted backup; throws with a short reason if it is not usable. */
