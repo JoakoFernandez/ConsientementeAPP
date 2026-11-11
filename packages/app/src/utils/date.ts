@@ -66,12 +66,8 @@ export function formatTime(date: Date): string {
   }
 }
 
-// Local-time "YYYY-MM-DD" key. Never use toISOString() for day keys: it is UTC.
-export function toDateKey(date: Date): string {
-  const m = String(date.getMonth() + 1).padStart(2, "0");
-  const d = String(date.getDate()).padStart(2, "0");
-  return `${date.getFullYear()}-${m}-${d}`;
-}
+// Local-time "YYYY-MM-DD" day keys live in core. Never use toISOString() for day keys: it is UTC.
+export { toDateKey, fromDateKey, eachDateKey } from "@consientemente/core";
 
 // All ranges are half-open: `from` inclusive, `to` exclusive (start of the next period).
 export function getDayRange(date: Date): { from: Date; to: Date } {
