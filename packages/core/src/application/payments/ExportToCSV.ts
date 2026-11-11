@@ -20,6 +20,8 @@ export class ExportToCSV {
       "PeriodStart",
       "PeriodEnd",
       "PaidAt",
+      "PatientName",
+      "Method",
     ];
 
     const rows = payments.map((p) => [
@@ -34,6 +36,8 @@ export class ExportToCSV {
       p.periodStart ? p.periodStart.toISOString() : "",
       p.periodEnd ? p.periodEnd.toISOString() : "",
       p.paidAt ? p.paidAt.toISOString() : "",
+      `"${(input.patientNames?.[p.patientId] ?? "").replace(/"/g, '""')}"`,
+      p.method ?? "",
     ]);
 
     return [headers.join(","), ...rows.map((r) => r.join(","))].join("\n");
@@ -43,4 +47,6 @@ export class ExportToCSV {
 export interface ExportCSVInput {
   from?: Date;
   to?: Date;
+  /** patientId -> name, to make the file readable in a spreadsheet. */
+  patientNames?: Record<string, string>;
 }

@@ -232,7 +232,7 @@ describe("ExportToCSV", () => {
     const csv = await useCase.execute({});
     const lines = csv.trim().split("\n");
 
-    expect(lines[0]).toBe("ID,PatientID,Amount,Date,Frequency,Status,InvoiceStatus,Notes,PeriodStart,PeriodEnd,PaidAt");
+    expect(lines[0]).toBe("ID,PatientID,Amount,Date,Frequency,Status,InvoiceStatus,Notes,PeriodStart,PeriodEnd,PaidAt,PatientName,Method");
   });
 
   it("includes payment data in CSV", async () => {
