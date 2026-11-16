@@ -50,7 +50,7 @@
 │   │       ├── utils/           # date & currency formatters
 │   │       └── theme.ts         # pastel palette + shared styles
 │   └── api-server/      # Backend API (Express, Prisma)
-├── desktop/             # Electron wrapper (not wired up yet)
+├── desktop/             # Electron shell: installer, automatic backups, auto-update
 ├── docker-compose.yml   # PostgreSQL + API + App containers
 ├── AGENTS.md            # Contributor / AI-agent guide
 └── tsconfig.base.json   # Shared TS config
@@ -74,14 +74,14 @@ The app and API consume it through dependency injection. Layers, from inside out
 The app implements those ports with **pluggable adapters** chosen at runtime by platform
 in `src/adapters/repositoryFactory.ts`:
 
-- **Native (iOS/Android/desktop):** `expo-sqlite` adapters (`adapters/sqlite/`)
-- **Web (browser):** `localStorage` adapters (`adapters/localStorage/`), because
-  `expo-sqlite` is a runtime stub on web
+- **Native (iOS/Android):** `expo-sqlite` adapters (`adapters/sqlite/`)
+- **Web (browser) and the Electron desktop app:** encrypted `localStorage` adapters
+  (`adapters/localStorage/`), because `expo-sqlite` is a runtime stub on web
 
 Zustand stores (`src/stores/`) instantiate the core use-cases passing the repository
 returned by the factory — screens call the stores and never touch storage directly.
 
-Adding repositories or switching storage later (e.g. for an Electron `.exe` build) only
+Adding repositories or switching storage later (e.g. a file-based store for desktop) only
 requires implementing the same port — no changes to use-cases or screens. The same applies
 to future mobile packaging (Expo already targets Android/iOS).
 
@@ -146,7 +146,11 @@ Relationships:
 Working: first-run setup, patients CRUD (no deactivate button yet), day-plan calendar with
 Paraguayan holidays, vacations and birthdays, session scheduling, attendance with automatic
 charges, account statement, payments with invoice status, WhatsApp reminders, encrypted backups
-(web), weekly/monthly reports, three languages.
+(web), weekly/monthly reports, three languages (choice persisted), and a Windows desktop app with a
+one-click installer, automatic daily backups and auto-update (see [Desktop app](#desktop-app-windows-installer)).
+
+> **Tip:** if the Metro dev server keeps serving old code after an edit, restart it with
+> `npx expo start --web --clear` (file changes are sometimes missed on this disk).
 
 Not working or incomplete:
 - **Native (Android/iOS) storage is not encrypted** (sqlite); web/desktop data is.
@@ -155,12 +159,11 @@ Not working or incomplete:
 - **API/Prisma** schema is out of date (missing session statuses, cancel reasons, birth date, phone,
   calendar exceptions, clinic profile).
 - **Backup on native** (Android/iOS) is not available yet.
-- **Desktop (Electron)** build is not wired into the workspaces and points at the wrong web-build folder.
-- **Language** is not persisted; **currency** and settings are persisted only on web.
+- **Currency**, language and other settings are persisted in `localStorage` (web and desktop), not on native.
+- **Desktop installer is unsigned** (free option): Windows SmartScreen warns on the first install.
 - Holiday **decrees** for years after 2026 must be added to `DECREES` in
   `packages/core/src/domain/services/paraguayHolidays.ts` (or entered in the app as extra holiday /
   working day).
-- CSV export ignores the selected period and shows patient IDs.
 
 See [`AGENTS.md`](AGENTS.md) for contributor conventions and the full list.
 
@@ -176,6 +179,49 @@ See [`AGENTS.md`](AGENTS.md) for contributor conventions and the full list.
   identity run `npm run escrow:recover -- --request <file>` and send back the support key.
   Trade-off: whoever holds the private key can decrypt any vault whose device they obtain.
 
+## Desktop app (Windows installer)
+
+`desktop/` is an Electron shell around the exported web app. It gives the professional a one-click
+installer (`Consientemente-Setup-x.y.z.exe`), keeps data out of the browser's "clear browsing data", writes
+**automatic backups** and **updates itself** from GitHub Releases. Everything used is free (public repo,
+GitHub Actions, GitHub Releases, `electron-updater`); there is no code signing.
+
+- **Origin & data folder never change:** the app is served from `app://consientemente` and stores data in
+  `%APPDATA%\Consientemente` (`productName`). localStorage — and so the encrypted vault — belongs to that
+  origin and folder; changing either makes installed copies start empty.
+- **Automatic backups:** once a day, on "Hacer copia ahora", and when the window closes, the renderer writes a
+  *vault snapshot* (`consientemente-YYYY-MM-DD.vault-backup`: vault metadata + every encrypted table, still
+  ciphertext) to a folder chosen in Settings (default `Documents\Consientemente\Copias de seguridad`; the
+  newest 30 are kept). No password is stored: a snapshot opens with the password in use when it was taken, or
+  the recovery code. Restore from Settings or from the lock/setup screen ("Restaurar una copia automática",
+  also how a new PC gets the data back); a `before-restore` snapshot is taken first.
+- **Updates:** the installed app checks GitHub Releases at start and every 4 h, downloads in the background,
+  shows "Reiniciar y actualizar" and otherwise installs when closed.
+
+### Releasing a new version
+
+```bash
+git tag v1.0.1 && git push origin v1.0.1
+```
+
+`.github/workflows/release.yml` runs the core tests and type-check, creates a **draft** release, and builds
+the Windows installer (on `windows-latest`) and a Linux AppImage into it. Download the draft's `.exe`, try it
+(a Windows PC or VM), then press **Publish release** on GitHub: only then do installed copies update
+(electron-updater ignores drafts). A broken release can be un-published (back to draft) before people get it;
+once installed, fix forward with a higher version.
+
+First install for the professional: see [`docs/instalar.md`](docs/instalar.md) (SmartScreen "More info → Run
+anyway", once). Free code signing is possible later through the SignPath Foundation (open-source projects).
+
+### Local commands
+
+```bash
+npm run desktop:dev     # Electron window on the Expo dev server (run npm run app:web first)
+npm run desktop:start   # build and open the app as installed (serves packages/app/dist via app://)
+npm run desktop:pack    # unpacked build in desktop/release/ (Linux here)
+npm run desktop:dist    # installer for this OS (the Windows .exe needs Windows or Wine: use the CI)
+```
+
 ## Roadmap
 
 Done: app lock + encrypted data, payment method + receipts, clinical notes, reminders 2.0, week view,
@@ -184,7 +230,7 @@ session types + no-show fee, financial reports. Remaining:
 1. **Electronic invoicing (SIFEN)** — see below.
 2. **Informed consent and intake forms.**
 3. **Cloud sync** — see below. Then multi-professional practices.
-4. Native encryption (SQLCipher) and backups, persisted language, patient deactivation button.
+4. Native encryption (SQLCipher) and backups, patient deactivation button.
 
 ### How SIFEN e-invoicing would work (point 4)
 

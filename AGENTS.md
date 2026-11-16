@@ -11,9 +11,9 @@ non-technical; UI defaults to Spanish (Paraguay, voseo) and Guaraníes.
 | `packages/core` | Domain entities, value objects, repository ports, use-cases. Pure TypeScript, Vitest tests. | Active |
 | `packages/app` | Expo SDK 51 app (Expo Router drawer, Zustand stores, storage adapters). Web is the main target. | Active |
 | `packages/api-server` | Express + Prisma (PostgreSQL) API for future sync. | Drifted from core, not used by the app |
-| `desktop/` | Electron wrapper. | Not wired up (see Known issues) |
+| `desktop/` | Electron shell (workspace): serves the web export on `app://consientemente`, automatic backups, auto-update. Windows installer built by CI. | Active |
 
-npm workspaces cover `packages/*` only, and dependencies are hoisted to the root `node_modules`
+npm workspaces cover `packages/*` and `desktop`, and dependencies are hoisted to the root `node_modules`
 (there is no `packages/app/node_modules`). `packages/app/metro.config.js` therefore sets
 `EXPO_USE_METRO_WORKSPACE_ROOT=1`; without it the web dev server 404s on the bundle and shows a
 blank page. `@consientemente/core` resolves to `packages/core/dist`,
@@ -32,6 +32,8 @@ npm test -w packages/core        # run Vitest suite (the only automated tests)
 npm run app:web                  # Expo in the browser (localStorage storage)
 npm run app:dev                  # Expo dev server (native uses expo-sqlite)
 npm run api:dev                  # API with hot reload (needs PostgreSQL: npm run docker:up)
+npm run desktop:start            # build web export + Electron and open it like the installed app
+npm run desktop:pack             # unpacked desktop build in desktop/release/
 npm run prisma:generate -w packages/api-server
 docker-compose up -d --build     # postgres + API + static web build on :8081
 ```
@@ -100,6 +102,18 @@ There is no lint config and no app-level test suite; type-check the app with
   `domain/ports/BackupPort.ts`), validated by `validateBackupData`, then encrypted by
   `utils/crypto.ts` (PBKDF2-SHA256 310k → AES-256-GCM, header as additional data). A new stored
   table must be added to `BACKUP_TABLES` and to the backup adapter. Never log or store the password.
+- **Desktop app** (`desktop/src/main.ts`, `preload.ts`): the origin `app://consientemente` and
+  `productName` "Consientemente" (data folder `%APPDATA%\Consientemente`) must **never change**, or installed
+  copies open an empty vault. The renderer talks to Electron only through `window.consientementeDesktop`
+  (typed in `src/utils/desktop.ts`; `getDesktop()` is null on web/native). Keep it small and validate inputs in
+  `main.ts` (backup file names). Links open in the system browser; `about:blank` windows are allowed for printing.
+- **Automatic backups** (`utils/autoBackup.ts`, desktop): vault snapshots (`exportVaultSnapshot` /
+  `importVaultSnapshot` in `vault.ts`) = metadata + encrypted tables copied as ciphertext, so no password is
+  needed or stored. Written daily, on demand and before the window closes (`window.__consientementeBeforeQuit`).
+  Restoring takes a `before-restore` snapshot first.
+- **Releases**: push a `vX.Y.Z` tag; `.github/workflows/release.yml` builds a draft GitHub release (Windows
+  NSIS + Linux AppImage). Publishing the draft is what ships the update (electron-updater ignores drafts).
+  `electron` must stay pinned to an exact version (electron-builder requires it).
 - Commits follow Conventional Commits (`feat(scope): …`, `fix(scope): …`).
 
 ## Testing
@@ -124,15 +138,12 @@ There is no lint config and no app-level test suite; type-check the app with
 - Prisma schema lags core: missing `WAITING_CONFIRMATION`/`CONFIRMED`/`NO_SHOW`, `cancelReason`,
   `birthDate`, `phone`, `Payment.sessionId`, calendar exceptions and `ClinicProfile`;
   `PaymentController` ignores `invoiceStatus`.
-- Backups are web-only (`createBackupPort()` returns null on native).
-- Desktop: `desktop/` is outside the workspaces, `npm run desktop:dev` targets a missing script,
-  and Electron loads `app/web-build` while Expo exports to `dist`.
-- Language choice is not persisted and only re-renders the Settings screen (drawer labels keep the
-  old language until reload). Currency/birthday/backup settings are persisted via `localStorage`
-  only (web).
+- Backups work on web and desktop only (`createBackupPort()` returns null on native).
+- Desktop builds are unsigned: SmartScreen warns on the first install (updates install without it).
+- Language, currency, birthday and backup settings are persisted via `localStorage` (web and desktop),
+  not on native. Changing the language re-mounts the navigator (`key={language}` in `app/_layout.tsx`).
 - Sessions are sorted ASC in sqlite and DESC in localStorage.
 - `getFrequencyLabel` is a hard-coded bilingual string; some placeholders are Spanish only.
-- CSV export ignores the selected report period and lists patient IDs instead of names.
 - No UI to deactivate a patient.
 - `cdp-test.js` / `cdp_test.ps1` at the root are ad-hoc browser smoke scripts (they assume Docker
   paths and a Chrome on port 9222); `puppeteer-core` is listed in the app's runtime deps only for them.
