@@ -295,9 +295,9 @@ export default function Settings() {
           </TouchableOpacity>
 
           <Text style={[styles.label, { marginTop: 16 }]}>{t("vault.changePassword")}</Text>
-          <TextInput style={styles.input} value={currentPw} onChangeText={setCurrentPw} secureTextEntry placeholder={t("vault.currentPassword")} placeholderTextColor={colors.textMuted} />
-          <TextInput style={[styles.input, { marginTop: 6 }]} value={newPw} onChangeText={setNewPw} secureTextEntry placeholder={t("vault.newPassword")} placeholderTextColor={colors.textMuted} />
-          <TextInput style={[styles.input, { marginTop: 6 }]} value={newPw2} onChangeText={setNewPw2} secureTextEntry placeholder={t("vault.passwordConfirm")} placeholderTextColor={colors.textMuted} />
+          <TextInput style={styles.input} value={currentPw} onChangeText={setCurrentPw} secureTextEntry autoComplete="current-password" placeholder={t("vault.currentPassword")} placeholderTextColor={colors.textMuted} />
+          <TextInput style={[styles.input, { marginTop: 6 }]} value={newPw} onChangeText={setNewPw} secureTextEntry autoComplete="new-password" placeholder={t("vault.newPassword")} placeholderTextColor={colors.textMuted} />
+          <TextInput style={[styles.input, { marginTop: 6 }]} value={newPw2} onChangeText={setNewPw2} secureTextEntry autoComplete="new-password" placeholder={t("vault.passwordConfirm")} placeholderTextColor={colors.textMuted} />
           <TouchableOpacity style={styles.saveBtn} onPress={handleChangePassword}>
             <Text style={styles.saveBtnText}>{t("vault.changePassword")}</Text>
           </TouchableOpacity>

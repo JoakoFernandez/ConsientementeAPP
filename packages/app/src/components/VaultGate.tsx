@@ -73,7 +73,18 @@ function Logo() {
   );
 }
 
-function PasswordField({ label, value, onChange, testID }: { label: string; value: string; onChange: (v: string) => void; testID?: string }) {
+interface PasswordFieldProps {
+  label: string;
+  value: string;
+  onChange: (v: string) => void;
+  /** Pressing Enter runs this (the form's main action). */
+  onSubmit?: () => void;
+  /** New passwords must not be autofilled with a saved one, or the vault ends up with a password the user never chose. */
+  isNew?: boolean;
+  testID?: string;
+}
+
+function PasswordField({ label, value, onChange, onSubmit, isNew, testID }: PasswordFieldProps) {
   return (
     <>
       <Text style={styles.label}>{label}</Text>
@@ -82,7 +93,8 @@ function PasswordField({ label, value, onChange, testID }: { label: string; valu
         value={value}
         onChangeText={onChange}
         secureTextEntry
-        autoComplete="current-password"
+        autoComplete={isNew ? "new-password" : "current-password"}
+        onSubmitEditing={onSubmit}
         placeholder="••••••••"
         placeholderTextColor={colors.textMuted}
         testID={testID}
@@ -140,8 +152,15 @@ function SetupForm({ onCreated }: { onCreated: (recoveryCode: string) => void })
       <Text style={styles.title}>{t("vault.setupTitle")}</Text>
       <Text style={styles.text}>{t("vault.setupText")}</Text>
       {hasData && <Text style={styles.note}>{t("vault.migrating")}</Text>}
-      <PasswordField label={t("vault.password")} value={pw} onChange={setPw} testID="vault-password" />
-      <PasswordField label={t("vault.passwordConfirm")} value={pw2} onChange={setPw2} testID="vault-password-confirm" />
+      <PasswordField label={t("vault.password")} value={pw} onChange={setPw} isNew testID="vault-password" />
+      <PasswordField
+        label={t("vault.passwordConfirm")}
+        value={pw2}
+        onChange={setPw2}
+        onSubmit={() => !busy && create()}
+        isNew
+        testID="vault-password-confirm"
+      />
       {error && <Text style={styles.error}>{error}</Text>}
       <PrimaryButton label={busy ? t("vault.working") : t("vault.create")} onPress={create} disabled={busy} />
     </>
@@ -240,10 +259,14 @@ function UnlockForm({ onUnlocked }: { onUnlocked: () => void }) {
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
+  function unlock() {
+    if (!busy && pw) attempt(() => unlockWithPassword(pw), t("vault.wrongPassword"));
+  }
+
   const newPasswordFields = (
     <>
-      <PasswordField label={t("vault.newPassword")} value={newPw} onChange={setNewPw} />
-      <PasswordField label={t("vault.passwordConfirm")} value={newPw2} onChange={setNewPw2} />
+      <PasswordField label={t("vault.newPassword")} value={newPw} onChange={setNewPw} isNew />
+      <PasswordField label={t("vault.passwordConfirm")} value={newPw2} onChange={setNewPw2} isNew />
     </>
   );
 
@@ -255,13 +278,9 @@ function UnlockForm({ onUnlocked }: { onUnlocked: () => void }) {
       {mode === "password" && (
         <>
           <Text style={styles.text}>{t("vault.unlockText")}</Text>
-          <PasswordField label={t("vault.password")} value={pw} onChange={setPw} testID="unlock-password" />
+          <PasswordField label={t("vault.password")} value={pw} onChange={setPw} onSubmit={unlock} testID="unlock-password" />
           {error && <Text style={styles.error}>{error}</Text>}
-          <PrimaryButton
-            label={busy ? t("vault.working") : t("vault.unlock")}
-            onPress={() => attempt(() => unlockWithPassword(pw), t("vault.wrongPassword"))}
-            disabled={busy || !pw}
-          />
+          <PrimaryButton label={busy ? t("vault.working") : t("vault.unlock")} onPress={unlock} disabled={busy || !pw} />
           <LinkButton label={t("vault.forgot")} onPress={() => switchMode("recovery")} />
         </>
       )}
