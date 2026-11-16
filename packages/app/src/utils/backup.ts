@@ -28,7 +28,7 @@ export function pickBackupFile(): Promise<string | null> {
   return new Promise((resolve) => {
     const input = document.createElement("input");
     input.type = "file";
-    input.accept = ".backup,application/json";
+    input.accept = ".backup,.vault-backup,application/json";
     input.onchange = async () => resolve(input.files?.[0] ? await input.files[0].text() : null);
     input.click();
   });

@@ -1,38 +1,80 @@
 {
   "name": "@consientemente/desktop",
+  "productName": "Consientemente",
   "version": "1.0.0",
   "private": true,
+  "description": "Consientemente: gestión de consultorio",
+  "author": "Consientemente",
   "main": "dist/main.js",
   "scripts": {
-    "build": "tsc",
-    "start": "electron dist/main.js",
-    "dist": "electron-builder",
-    "pack": "electron-builder --dir"
+    "build": "tsc -p .",
+    "dev": "tsc -p . && electron .",
+    "start": "tsc -p . && electron . --built",
+    "pack": "electron-builder --dir",
+    "dist": "electron-builder"
+  },
+  "dependencies": {
+    "electron-updater": "^6.8.11"
+  },
+  "devDependencies": {
+    "electron": "45.3.3",
+    "electron-builder": "^26.18.0",
+    "typescript": "^5.4.0"
   },
   "build": {
     "appId": "com.consientemente.app",
     "productName": "Consientemente",
+    "icon": "../packages/app/assets/icon.png",
     "files": [
-      "dist/**/*",
-      "../app/web-build/**/*"
+      "dist/**/*.js",
+      "package.json"
     ],
     "extraResources": [
       {
-        "from": "../app/web-build",
+        "from": "../packages/app/dist",
         "to": "web",
-        "filter": ["**/*"]
+        "filter": [
+          "**/*"
+        ]
       }
     ],
     "directories": {
       "output": "release"
     },
-    "win": { "target": ["nsis"] },
-    "mac": { "target": ["dmg"] },
-    "linux": { "target": ["AppImage"] }
-  },
-  "devDependencies": {
-    "electron": "^30.0.0",
-    "electron-builder": "^24.13.0",
-    "typescript": "^5.4.0"
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ]
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "deleteAppDataOnUninstall": false,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Consientemente",
+      "artifactName": "Consientemente-Setup-${version}.${ext}"
+    },
+    "linux": {
+      "target": [
+        "AppImage"
+      ],
+      "executableName": "consientemente",
+      "category": "Office",
+      "artifactName": "Consientemente-${version}.${ext}"
+    },
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "JoakoFernandez",
+        "repo": "ConsientementeAPP",
+        "releaseType": "draft"
+      }
+    ]
   }
 }

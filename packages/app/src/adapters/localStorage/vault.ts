@@ -313,6 +313,74 @@ export async function regenerateRecoveryCode(): Promise<string> {
   return code;
 }
 
+// ---------- snapshots (automatic backups) ----------
+//
+// A snapshot is the vault metadata plus every encrypted table, copied as-is (still ciphertext).
+// It needs no password to write (works while locked) and, once restored, opens with the password
+// that was in use when it was taken, or with the recovery code.
+
+const SNAPSHOT_FORMAT = "consientemente-vault-snapshot";
+
+export interface VaultSnapshot {
+  format: typeof SNAPSHOT_FORMAT;
+  version: 1;
+  createdAt: string;
+  vaultId: string;
+  meta: VaultMeta;
+  tables: Record<string, Sealed>;
+}
+
+const isSealed = (v: any): v is Sealed => typeof v?.iv === "string" && typeof v?.data === "string";
+
+export async function exportVaultSnapshot(): Promise<string> {
+  await flush();
+  const meta = readMeta();
+  if (!meta) throw new Error("NO_VAULT");
+  const tables: Record<string, Sealed> = {};
+  for (let i = 0; i < localStorage.length; i++) {
+    const name = localStorage.key(i);
+    if (name?.startsWith(ENC_PREFIX)) tables[name.slice(ENC_PREFIX.length)] = JSON.parse(localStorage.getItem(name)!);
+  }
+  const snapshot: VaultSnapshot = { format: SNAPSHOT_FORMAT, version: 1, createdAt: new Date().toISOString(), vaultId: meta.id, meta, tables };
+  return JSON.stringify(snapshot);
+}
+
+/** Parses and checks a snapshot file; throws "NOT_A_SNAPSHOT" if it is not one. */
+export function parseVaultSnapshot(text: string): VaultSnapshot {
+  let s: any;
+  try {
+    s = JSON.parse(text);
+  } catch {
+    throw new Error("NOT_A_SNAPSHOT");
+  }
+  const m = s?.meta;
+  const valid =
+    s?.format === SNAPSHOT_FORMAT &&
+    s.version === 1 &&
+    m?.format === "consientemente-vault" &&
+    isSealed(m.password) &&
+    isSealed(m.recovery) &&
+    isSealed(m.check) &&
+    s.tables && typeof s.tables === "object" &&
+    Object.entries(s.tables).every(([name, v]) => /^\w+$/.test(name) && isSealed(v));
+  if (!valid) throw new Error("NOT_A_SNAPSHOT");
+  return s as VaultSnapshot;
+}
+
+/** Replaces the whole stored vault with the snapshot. Reload the page afterwards to unlock it. */
+export function importVaultSnapshot(snapshot: VaultSnapshot): void {
+  const old: string[] = [];
+  for (let i = 0; i < localStorage.length; i++) {
+    const name = localStorage.key(i);
+    if (name?.startsWith(ENC_PREFIX)) old.push(name);
+  }
+  old.forEach((name) => localStorage.removeItem(name));
+  for (const [table, sealed] of Object.entries(snapshot.tables)) localStorage.setItem(ENC_PREFIX + table, JSON.stringify(sealed));
+  writeMeta(snapshot.meta);
+  dek = null;
+  cache.clear();
+}
+
 // Development builds only: lets browser tests read decrypted tables (never in production exports).
 if (typeof __DEV__ !== "undefined" && __DEV__ && typeof window !== "undefined") {
   (window as any).__consientementeDev = { readTable, flush };

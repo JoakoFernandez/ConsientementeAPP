@@ -8,14 +8,14 @@ interface FaqItem {
   a: string;
 }
 
-const faqIds = ["1", "2", "3", "4", "5", "6", "7", "8"] as const;
-
-const faqs: FaqItem[] = faqIds.map((n) => ({
-  q: t(`help.faq${n}q`),
-  a: t(`help.faq${n}a`),
-}));
+const faqIds = ["1", "2", "3", "4", "5", "9", "6", "7", "8"] as const;
 
 export default function Help() {
+  // Built on render so it follows the current language.
+  const faqs: FaqItem[] = faqIds.map((n) => ({
+    q: t(`help.faq${n}q`),
+    a: t(`help.faq${n}a`),
+  }));
   const [openIndex, setOpenIndex] = useState<number | null>(0);
 
   return (

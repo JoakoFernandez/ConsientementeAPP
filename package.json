@@ -3,7 +3,8 @@
   "version": "1.0.0",
   "private": true,
   "workspaces": [
-    "packages/*"
+    "packages/*",
+    "desktop"
   ],
   "scripts": {
     "api:dev": "npm run dev -w packages/api-server",
@@ -14,6 +15,11 @@
     "docker:up": "docker-compose up -d",
     "docker:down": "docker-compose down",
     "escrow:keygen": "node tools/escrow/keygen.mjs",
-    "escrow:recover": "node tools/escrow/recover.mjs"
+    "escrow:recover": "node tools/escrow/recover.mjs",
+    "desktop:web": "npm run core:build && npm exec -w packages/app -- expo export -p web --output-dir dist",
+    "desktop:build": "npm run desktop:web && npm run build -w desktop",
+    "desktop:start": "npm run desktop:build && npm run start -w desktop",
+    "desktop:pack": "npm run desktop:build && npm run pack -w desktop",
+    "desktop:dist": "npm run desktop:build && npm run dist -w desktop"
   }
 }

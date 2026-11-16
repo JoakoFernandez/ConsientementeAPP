@@ -3,6 +3,10 @@ import { View, Text, TextInput, TouchableOpacity, StyleSheet, ScrollView, Platfo
 import { t } from "../i18n";
 import { colors, radius, cardShadow } from "../theme";
 import { useSettingsStore } from "../stores/settingsStore";
+import { backupBeforeQuit, restoreSnapshot, runAutoBackupIfDue } from "../utils/autoBackup";
+import { pickBackupFile } from "../utils/backup";
+import { isDesktop } from "../utils/desktop";
+import { askConfirm } from "../utils/alert";
 import {
   createVault,
   escrowAvailable,
@@ -34,6 +38,20 @@ export function VaultGate({ children }: { children: React.ReactNode }) {
     if (!isVaultSupported()) return setState("unsupported");
     setState(vaultExists() ? "locked" : "setup");
   }, []);
+
+  // Desktop: daily snapshot of the encrypted data (works while locked), and a last one on close.
+  useEffect(() => {
+    if (!isDesktop()) return;
+    (window as any).__consientementeBeforeQuit = backupBeforeQuit;
+    runAutoBackupIfDue();
+    const timer = setInterval(runAutoBackupIfDue, 60 * 60_000);
+    return () => clearInterval(timer);
+  }, []);
+
+  // First copy as soon as a new vault exists (the check on mount ran before it did).
+  useEffect(() => {
+    if (state === "unlocked") runAutoBackupIfDue();
+  }, [state]);
 
   if (state === "unlocked") {
     return (
@@ -163,6 +181,7 @@ function SetupForm({ onCreated }: { onCreated: (recoveryCode: string) => void })
       />
       {error && <Text style={styles.error}>{error}</Text>}
       <PrimaryButton label={busy ? t("vault.working") : t("vault.create")} onPress={create} disabled={busy} />
+      <RestoreSnapshotLink />
     </>
   );
 }
@@ -282,6 +301,7 @@ function UnlockForm({ onUnlocked }: { onUnlocked: () => void }) {
           {error && <Text style={styles.error}>{error}</Text>}
           <PrimaryButton label={busy ? t("vault.working") : t("vault.unlock")} onPress={unlock} disabled={busy || !pw} />
           <LinkButton label={t("vault.forgot")} onPress={() => switchMode("recovery")} />
+          <RestoreSnapshotLink />
         </>
       )}
 
@@ -338,6 +358,36 @@ function UnlockForm({ onUnlocked }: { onUnlocked: () => void }) {
           <LinkButton label={t("vault.backToUnlock")} onPress={() => switchMode("password")} />
         </>
       )}
+    </>
+  );
+}
+
+/**
+ * Restores an automatic backup (`.vault-backup`) without unlocking first: it is still encrypted, so
+ * after the reload it opens with the password used when it was taken, or the recovery code.
+ */
+function RestoreSnapshotLink() {
+  const [error, setError] = useState<string | null>(null);
+
+  async function restore() {
+    setError(null);
+    const fileText = await pickBackupFile();
+    if (!fileText) return;
+    if (vaultExists() && !(await askConfirm(t("autoBackup.restore"), t("autoBackup.restoreConfirm"), t("common.confirm"), t("common.cancel")))) {
+      return;
+    }
+    try {
+      await restoreSnapshot(fileText);
+      window.location.reload();
+    } catch (e: any) {
+      setError(e?.message === "NOT_A_SNAPSHOT" ? t("autoBackup.notASnapshot") : e?.message || String(e));
+    }
+  }
+
+  return (
+    <>
+      {error && <Text style={styles.error}>{error}</Text>}
+      <LinkButton label={t("autoBackup.restoreLink")} onPress={restore} />
     </>
   );
 }

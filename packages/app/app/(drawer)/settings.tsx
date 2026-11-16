@@ -24,7 +24,9 @@ import { renderReminderTemplate } from "@consientemente/core";
 import { formatTime } from "../../src/utils/date";
 import { formatDate, fromDateKey } from "../../src/utils/date";
 import { CalendarException } from "@consientemente/core";
-import { setLanguage, getLanguage, t, Language } from "../../src/i18n";
+import { setLanguage, t, Language, useLanguage } from "../../src/i18n";
+import { AutoBackupSection } from "../../src/components/AutoBackupSection";
+import { getDesktop } from "../../src/utils/desktop";
 import { useState } from "react";
 import { colors, radius, cardShadow } from "../../src/theme";
 
@@ -52,7 +54,7 @@ export default function Settings() {
   const [defaultLink, setDefaultLink] = useState(profile?.defaultVideoLink ?? "");
   const [template, setTemplate] = useState(profile?.reminderTemplate || t("reminder.message"));
   const { exceptions, load: loadExceptions } = useCalendarExceptionStore();
-  const [lang, setLang] = useState<Language>(getLanguage());
+  const lang = useLanguage((s) => s.language);
   const [clinicName, setClinicName] = useState(profile?.clinicName ?? "");
   const [psychologistName, setPsychologistName] = useState(profile?.psychologistName ?? "");
 
@@ -170,7 +172,6 @@ export default function Settings() {
 
   function changeLanguage(l: Language) {
     setLanguage(l);
-    setLang(l);
   }
 
   return (
@@ -312,6 +313,8 @@ export default function Settings() {
         </View>
       )}
 
+      <AutoBackupSection />
+
       <View style={styles.section}>
         <Text style={styles.sectionTitle}>{t("backup.title")}</Text>
         <Text style={styles.syncLabel}>{t("backup.explain")}</Text>
@@ -450,7 +453,7 @@ export default function Settings() {
 
       <View style={styles.section}>
         <Text style={styles.sectionTitle}>{t("settings.about")}</Text>
-        <Text style={styles.infoText}>Consientemente {t("settings.version")} 1.0.0</Text>
+        <Text style={styles.infoText}>Consientemente {t("settings.version")} {getDesktop()?.version ?? "1.0.0"}</Text>
         <Text style={styles.infoText}>{t("settings.aboutText")}</Text>
       </View>
     </ScrollView>
