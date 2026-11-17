@@ -1,5 +1,9 @@
 # Consientemente
 
+Practice-management app (patients, calendar, payments) for a psychologist in Paraguay. It runs in the
+browser and as a Windows desktop app; all data stays on the professional's computer, encrypted.
+Install guide for the professional (Spanish): [`docs/instalar.md`](docs/instalar.md).
+
 ## Features
 
 - **Dashboard:** today's sessions, pending payments, collected today, **birthdays of the week**, a reminder to make a backup, and quick actions
@@ -9,30 +13,31 @@
 - **Birthdays:** optional date of birth per patient (age and minor/adult are calculated from it), a marker and list in the calendar, a dashboard card for the next 7 days, and a Settings toggle to hide them
 - **Patients:** register, search, view and edit patient records (DNI, phone/WhatsApp, date of birth, age category, **multiple regular schedules** — weekday + time, payment plan, and **multiple bank accounts** with bank name, alias, and account number). From a patient's detail screen you can schedule a new session for that patient (date, time, duration) which then shows on the calendar, and browse the patient's full session history filtered as **all / upcoming / past** with status labels, and see the **account statement** (charged / paid / owed / overdue after 30 days) with the full payment history
 - **Attendance & charges:** marking a session as *attended* creates a pending charge for per-session patients (once per session); *no-show* removes it if unpaid
-- **Payments:** register payments as **paid** or **pending** (with invoice issued/pending), filter by today/week/month, mark pending as paid. Amounts accept thousands separators (`150.000`)
+- **Payments:** register payments as **paid** or **pending** (with invoice issued/pending) and a **method** (cash/transfer/card/QR/other), filter by today/week/month, mark pending as paid, print numbered **receipts** (internal, not fiscal). Amounts accept thousands separators (`150.000`)
 - **WhatsApp reminders:** a *WhatsApp* button on upcoming sessions opens WhatsApp with a ready-to-send confirmation message (Paraguayan numbers like `0981 123 456` are converted to `595981123456`)
-- **Encrypted backup / restore** (web): export all data to a file encrypted with a password (PBKDF2-SHA256 + AES-256-GCM) and restore it on any browser. Without the password the file is unreadable — and cannot be recovered
+- **Encrypted backup / restore** (web and desktop): export all data to a file encrypted with a password (PBKDF2-SHA256 + AES-256-GCM) and restore it on any browser. Without the password the file is unreadable — and cannot be recovered
 - **Reports:** month/year financial report — collected by method and patient, debtors, no-show rate, IVA 10% included on invoiced payments, year-to-date (IRP reference), CSV of the period with names
-- **Security (web):** all live data encrypted at rest (AES-256-GCM); app lock with password, auto-lock, recovery code, and developer support recovery (public-key escrow, see below)
-- **Payments:** method (cash/transfer/card/QR/other) and printable numbered receipts (internal, not fiscal)
+- **Security (web and desktop):** all live data encrypted at rest (AES-256-GCM); app lock with password, auto-lock, recovery code, and developer support recovery (public-key escrow, see below)
 - **Clinical notes** per session with templates (first interview, SOAP, closing), hidden until "Mostrar"
 - **Session types & fees** (individual/couple/family/online with video link) and a configurable **no-show fee %**
 - **Reminders screen** (today/tomorrow/in 2 days) with an editable WhatsApp template
 - **Week view** with drag-and-drop rescheduling and overlap/holiday/vacation warnings
-- **Settings:** language (`Español (PY)` / `English` / `Italiano`), currency (Guaraníes Gs. / Dólares $), practice data editor, backup, vacations and custom holidays, birthday visibility, sync button (sync is not implemented yet — see [Project status](#project-status--known-limitations))
+- **Desktop app (Windows):** one-click installer, **automatic daily backups** to a chosen folder (pendrive / OneDrive), restore from a backup on a new PC, and **auto-update** from GitHub Releases (see [Desktop app](#desktop-app-windows-installer))
+- **Settings:** language (`Español (PY)` / `English` / `Italiano`), currency (Guaraníes Gs. / Dólares $), practice data (RUC, address, phone, no-show fee, video link), session types, app lock, backup and automatic backups (desktop), vacations and custom holidays, birthday visibility, sync button (sync is not implemented yet — see [Project status](#project-status--known-limitations))
 - **Help:** built-in FAQ screen (translated per language)
 - **First-run setup:** on first open the app asks for the practice name and professional's name before showing the dashboard
 - **Strict validation:** DNI and account numbers accept digits only, age must be 0–120, date of birth cannot be in the future, phones must be valid, amounts must be numeric, and schedule times must follow `HH:MM` (e.g. `09:30`)
 - **Dashboard counters** refresh every time the dashboard is opened
 - **Navigation:** the dashboard offers action buttons to jump to any section (patients, calendar, payments, reports)
 - **Theme:** warm pastel executive palette (`src/theme.ts`), aimed at non-technical users
-- **i18n:** three languages — Spanish (Paraguay, voseo), English, and Italian (`src/i18n/`); the language choice is not persisted yet and resets to Spanish on reload
+- **i18n:** three languages — Spanish (Paraguay, voseo), English, and Italian (`src/i18n/`); the choice is remembered (web and desktop)
 
 ## Tech Stack
 
 - **Frontend:** Expo SDK 51 (React Native + React Native Web)
-- **Backend:** Express + Prisma ORM
-- **Database:** PostgreSQL 16
+- **Desktop:** Electron (`desktop/`), electron-builder (NSIS installer + AppImage), electron-updater
+- **Storage:** encrypted `localStorage` (web/desktop), `expo-sqlite` (native)
+- **Backend (future sync, not used by the app yet):** Express + Prisma ORM, PostgreSQL 16
 - **State:** Zustand
 - **Language:** TypeScript
 
@@ -51,6 +56,8 @@
 │   │       └── theme.ts         # pastel palette + shared styles
 │   └── api-server/      # Backend API (Express, Prisma)
 ├── desktop/             # Electron shell: installer, automatic backups, auto-update
+├── docs/instalar.md     # Install guide for the professional (Spanish)
+├── .github/workflows/   # release.yml: builds the installers on a vX.Y.Z tag
 ├── docker-compose.yml   # PostgreSQL + API + App containers
 ├── AGENTS.md            # Contributor / AI-agent guide
 └── tsconfig.base.json   # Shared TS config
@@ -93,8 +100,9 @@ to future mobile packaging (Expo already targets Android/iOS).
 
 ## Database Schema (ER)
 
-Tables stored on the device (`localStorage` keys `consientemente_<table>` on web, `expo-sqlite`
-on native). Dates are stored as ISO strings.
+Tables stored on the device (encrypted `localStorage` keys `consientemente_enc_<table>` on web/desktop,
+`expo-sqlite` on native). Dates are stored as ISO strings. Every table except `sync_queue` is part of
+backups (`BACKUP_TABLES` in core).
 
 ```
 PATIENTS                       SESSIONS                         PAYMENTS
@@ -108,14 +116,28 @@ ageCategory (MINOR|ADULT)      status                   │     date
 age                              WAITING_CONFIRMATION   │     frequency (PER_SESSION|WEEKLY|MONTHLY)
 parentsNames                     CONFIRMED              │     status (PAID|PENDING|OVERDUE)
 regularSchedules (JSON:          SCHEDULED              │     invoiceStatus (ISSUED|PENDING)
-  [{weekDay, time}])             COMPLETED (attended)   │     notes
-bankAccounts (JSON:              NO_SHOW                │     periodStart / periodEnd (nullable)
-  [{bankName, alias,             CANCELLED              │     paidAt (nullable)
-    accountNumber}])           cancelReason (REMOVED|   │     createdAt / updatedAt
-paymentFrequency                 HOLIDAY|VACATION|null) │
-paymentAmount                  createdAt / updatedAt    │
-notes                                                   │
-isActive (soft delete)  ◆───────────────────────────────┘
+  [{weekDay, time}])             COMPLETED (attended)   │     method (CASH|TRANSFER|CARD|QR|
+bankAccounts (JSON:              NO_SHOW                │       OTHER|null)
+  [{bankName, alias,             CANCELLED              │     receiptNumber (nullable)
+    accountNumber}])           cancelReason (REMOVED|   │     notes
+paymentFrequency                 HOLIDAY|VACATION|null) │     periodStart / periodEnd (nullable)
+paymentAmount                  typeId FK ──► SESSION_TYPES    paidAt (nullable)
+notes                          fee (nullable)           │     createdAt / updatedAt
+isActive (soft delete)         videoLink                │
+createdAt / updatedAt          reminderSentAt (nullable)│
+                               createdAt / updatedAt    │
+                                        ◆───────────────┘
+
+CLINICAL_NOTES                 SESSION_TYPES
+──────────────                 ─────────────
+id PK                          id PK
+patientId FK ──► PATIENTS      name
+sessionId FK (nullable)        duration (min)
+date                           fee (0 = patient's own fee)
+template (FREE|FIRST_         isOnline
+  INTERVIEW|PROGRESS_SOAP|     isActive
+  CLOSING)
+content                        createdAt / updatedAt
 createdAt / updatedAt
 
 CLINIC_PROFILE (single row)   CALENDAR_EXCEPTIONS               SYNC_QUEUE (sqlite only, reserved)
@@ -123,15 +145,20 @@ CLINIC_PROFILE (single row)   CALENDAR_EXCEPTIONS               SYNC_QUEUE (sqli
 id PK                         id PK                             id PK, entityType, entityId,
 clinicName                    kind (VACATION|EXTRA_HOLIDAY|     operation (CREATE|UPDATE|DELETE),
 psychologistName                    WORKING_DAY)                payload (JSON), timestamp, synced
-createdAt / updatedAt         startDate / endDate (YYYY-MM-DD,
-                                inclusive)
-                              note, createdAt / updatedAt
+ruc, address, phone           startDate / endDate (YYYY-MM-DD,
+nextReceiptNumber               inclusive)
+noShowFeePercent              note, createdAt / updatedAt
+defaultVideoLink
+reminderTemplate
+createdAt / updatedAt
 ```
 
 Relationships:
 - `patients` 1 : N `sessions` (FK `patientId`)
 - `patients` 1 : N `payments` (FK `patientId`)
 - `sessions` 1 : 0..1 `payments` (FK `sessionId`, charges created on attendance)
+- `patients` 1 : N `clinical_notes`; a note may reference a session
+- `session_types` 1 : N `sessions` (FK `typeId`, optional)
 - national holidays are not stored: they are computed by `getParaguayHolidays(year)` in core
   and adjusted by `calendar_exceptions`
 - legacy single-value columns `bankAccount`, `regularWeekDay`, `regularTime` are still read for
@@ -143,10 +170,11 @@ Relationships:
 
 ## Project status / known limitations
 
-Working: first-run setup, patients CRUD (no deactivate button yet), day-plan calendar with
-Paraguayan holidays, vacations and birthdays, session scheduling, attendance with automatic
-charges, account statement, payments with invoice status, WhatsApp reminders, encrypted backups
-(web), weekly/monthly reports, three languages (choice persisted), and a Windows desktop app with a
+Working: first-run setup, patients CRUD (no deactivate button yet), day-plan and week calendar with
+Paraguayan holidays, vacations and birthdays, session scheduling and types, attendance with automatic
+charges and no-show fee, account statement, payments with method, invoice status and receipts,
+clinical notes, WhatsApp reminders, app lock with encrypted data, encrypted backups (web and desktop),
+financial reports, three languages (choice persisted), and a Windows desktop app with a
 one-click installer, automatic daily backups and auto-update (see [Desktop app](#desktop-app-windows-installer)).
 
 > **Tip:** if the Metro dev server keeps serving old code after an edit, restart it with
@@ -157,7 +185,7 @@ Not working or incomplete:
 - **Developer escrow is disabled until a key pair is generated** (`npm run escrow:keygen`).
 - **Sync** is a stub — nothing is queued and "Sync now" does not contact the API.
 - **API/Prisma** schema is out of date (missing session statuses, cancel reasons, birth date, phone,
-  calendar exceptions, clinic profile).
+  payment method/receipts, calendar exceptions, clinic profile, clinical notes, session types).
 - **Backup on native** (Android/iOS) is not available yet.
 - **Currency**, language and other settings are persisted in `localStorage` (web and desktop), not on native.
 - **Desktop installer is unsigned** (free option): Windows SmartScreen warns on the first install.
@@ -167,7 +195,7 @@ Not working or incomplete:
 
 See [`AGENTS.md`](AGENTS.md) for contributor conventions and the full list.
 
-## Security model (web)
+## Security model (web and desktop)
 
 - A random data key encrypts every table (`consientemente_enc_<table>`). It is stored only wrapped by:
   the password (PBKDF2-SHA256, 310k iterations), a one-time **recovery code**, and — if configured —
@@ -222,17 +250,29 @@ npm run desktop:pack    # unpacked build in desktop/release/ (Linux here)
 npm run desktop:dist    # installer for this OS (the Windows .exe needs Windows or Wine: use the CI)
 ```
 
-## Roadmap
+## Roadmap / next steps
 
-Done: app lock + encrypted data, payment method + receipts, clinical notes, reminders 2.0, week view,
-session types + no-show fee, financial reports. Remaining:
+Done: holidays (Ley 7544/2025), vacations, birthdays, attendance + automatic charges, WhatsApp reminders,
+encrypted backups, app lock + encrypted data, payment method + receipts, clinical notes, reminders screen,
+week view, session types + no-show fee, financial reports, Windows desktop app with automatic backups and
+auto-update.
 
-1. **Electronic invoicing (SIFEN)** — see below.
-2. **Informed consent and intake forms.**
-3. **Cloud sync** — see below. Then multi-professional practices.
-4. Native encryption (SQLCipher) and backups, patient deactivation button.
+Next steps:
 
-### How SIFEN e-invoicing would work (point 4)
+1. **First desktop release:** merge this branch, push tag `v1.0.0`, try the draft's `.exe` on a Windows PC,
+   publish it, then install it at the practice following [`docs/instalar.md`](docs/instalar.md) (move the
+   browser data with an encrypted backup) and choose a pendrive / OneDrive folder for automatic backups.
+2. **Developer recovery key:** run `npm run escrow:keygen`, keep the private key offline, commit the public key.
+3. **Electronic invoicing (SIFEN)** — see below.
+4. **Informed consent and intake forms.**
+5. **Patient deactivation button** (the `isActive` field exists, there is no UI).
+6. **Cloud sync** — see below. Then multi-professional practices. Needs the Prisma schema brought up to date.
+7. **Native (Android/iOS):** encryption (SQLCipher), backups and persisted settings.
+8. **Every year:** add the Executive's holiday decrees to `DECREES[year]` in
+   `packages/core/src/domain/services/paraguayHolidays.ts` (2027 when published).
+9. Optional: free code signing through the SignPath Foundation to remove the SmartScreen warning.
+
+### How SIFEN e-invoicing would work (point 3)
 
 Paraguay's tax agency (DNIT, formerly SET) runs SIFEN. Each invoice is a *Documento Electrónico*: an XML
 document (per DNIT's technical manual) with the practice's RUC and electronic *timbrado*, identified by a
@@ -245,7 +285,7 @@ saves the CDC and approval status on the payment (replacing today's manual "fact
 prints the KuDE. Low-volume professionals can instead use DNIT's free invoicing portal; then the app would
 only record the CDC. *Confirm the current obligation dates and requirements with DNIT or your accountant.*
 
-### How cloud sync would work (point 10)
+### How cloud sync would work (point 6)
 
 Every change is written to a local outbox (the existing `sync_queue` idea) with the record id, updatedAt
 and a version. When online, the app pushes the outbox to the API and pulls changes since the last sync.

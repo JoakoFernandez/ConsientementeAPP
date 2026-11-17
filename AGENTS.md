@@ -136,7 +136,8 @@ There is no lint config and no app-level test suite; type-check the app with
 - Native sqlite storage is not encrypted (web is).
 - Sync is a stub: nothing writes `sync_queue`; on web "Sync now" only sets a timestamp.
 - Prisma schema lags core: missing `WAITING_CONFIRMATION`/`CONFIRMED`/`NO_SHOW`, `cancelReason`,
-  `birthDate`, `phone`, `Payment.sessionId`, calendar exceptions and `ClinicProfile`;
+  `birthDate`, `phone`, `Payment.sessionId`/`method`/`receiptNumber`, session types/fees, clinical notes,
+  calendar exceptions and `ClinicProfile`;
   `PaymentController` ignores `invoiceStatus`.
 - Backups work on web and desktop only (`createBackupPort()` returns null on native).
 - Desktop builds are unsigned: SmartScreen warns on the first install (updates install without it).
