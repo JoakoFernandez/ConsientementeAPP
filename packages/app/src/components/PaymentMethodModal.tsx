@@ -1,44 +1,42 @@
 import React from "react";
-import { Modal, View, Text, TouchableOpacity, StyleSheet } from "react-native";
+import { StyleSheet, View } from "react-native";
 import { PaymentMethod } from "@consientemente/core";
 import { t } from "../i18n";
-import { colors, radius, cardShadow } from "../theme";
+import { ModalCard } from "./ui/ModalCard";
+import { Button } from "./ui/Button";
+import { IconName } from "./ui/Icon";
 
 export const PAYMENT_METHODS = [PaymentMethod.CASH, PaymentMethod.TRANSFER, PaymentMethod.CARD, PaymentMethod.QR, PaymentMethod.OTHER];
+const ICONS: Record<PaymentMethod, IconName> = {
+  [PaymentMethod.CASH]: "dollar-sign",
+  [PaymentMethod.TRANSFER]: "repeat",
+  [PaymentMethod.CARD]: "credit-card",
+  [PaymentMethod.QR]: "maximize",
+  [PaymentMethod.OTHER]: "more-horizontal",
+};
 
 interface PaymentMethodModalProps {
   visible: boolean;
-  onSelect: (method: PaymentMethod) => void;
+  /** What is being paid, e.g. "Ana Giménez · Gs. 150.000". */
+  subtitle?: string;
+  onSelect: (method: PaymentMethod) => Promise<unknown> | void;
   onClose: () => void;
 }
 
 /** Asked when a pending payment is marked as paid. */
-export function PaymentMethodModal({ visible, onSelect, onClose }: PaymentMethodModalProps) {
+export function PaymentMethodModal({ visible, subtitle, onSelect, onClose }: PaymentMethodModalProps) {
   return (
-    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
-      <View style={styles.overlay}>
-        <View style={styles.card}>
-          <Text style={styles.title}>{t("payment.chooseMethod")}</Text>
-          {PAYMENT_METHODS.map((m) => (
-            <TouchableOpacity key={m} style={styles.option} onPress={() => onSelect(m)}>
-              <Text style={styles.optionText}>{t(`payment.method${m}`)}</Text>
-            </TouchableOpacity>
-          ))}
-          <TouchableOpacity style={styles.cancel} onPress={onClose}>
-            <Text style={styles.cancelText}>{t("common.cancel")}</Text>
-          </TouchableOpacity>
-        </View>
+    <ModalCard visible={visible} title={t("payment.chooseMethod")} subtitle={subtitle} onClose={onClose} width={380}>
+      <View style={styles.list}>
+        {PAYMENT_METHODS.map((m) => (
+          <Button key={m} variant="secondary" icon={ICONS[m]} label={t(`payment.method${m}`)} onPress={() => onSelect(m)} style={styles.option} />
+        ))}
       </View>
-    </Modal>
+    </ModalCard>
   );
 }
 
 const styles = StyleSheet.create({
-  overlay: { flex: 1, backgroundColor: "rgba(62,54,46,0.45)", justifyContent: "center", padding: radius.lg },
-  card: { backgroundColor: colors.surface, borderRadius: radius.lg, padding: radius.lg, width: "100%", maxWidth: 380, alignSelf: "center", ...cardShadow },
-  title: { fontSize: 17, fontWeight: "700", color: colors.text, marginBottom: radius.md },
-  option: { paddingVertical: 12, paddingHorizontal: 14, borderRadius: radius.sm, backgroundColor: colors.surfaceMuted, marginBottom: 6 },
-  optionText: { fontSize: 15, color: colors.text, fontWeight: "600" },
-  cancel: { alignItems: "center", paddingVertical: 10, marginTop: 4 },
-  cancelText: { color: colors.textSecondary, fontWeight: "600" },
+  list: { gap: 6 },
+  option: { alignItems: "flex-start" },
 });

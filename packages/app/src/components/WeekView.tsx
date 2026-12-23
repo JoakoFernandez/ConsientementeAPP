@@ -1,7 +1,8 @@
 import React, { useMemo, useRef, useState } from "react";
 import { View, Text, StyleSheet, TouchableOpacity, PanResponder, ScrollView, LayoutChangeEvent } from "react-native";
 import { Patient, Session, SessionStatus } from "@consientemente/core";
-import { getStatusColor, getWeekDayLabel } from "../utils/formatters";
+import { getWeekDayLabel } from "../utils/formatters";
+import { statusTone, toneColors } from "./ui/Badge";
 import { formatTime, isSameDay, toDateKey } from "../utils/date";
 import { colors, radius } from "../theme";
 
@@ -53,6 +54,9 @@ export function WeekView({
     const d = new Date(s.date);
     return !HIDDEN.has(s.status) && d >= days[0] && d < dayOf(weekStart, 7);
   });
+  const lanes = assignLanes(visible);
+  const nowIndex = days.findIndex((d) => isSameDay(d, today));
+  const nowMinutes = (today.getHours() - WEEK_START_HOUR) * 60 + today.getMinutes();
 
   return (
     <View style={styles.container}>
@@ -99,10 +103,14 @@ export function WeekView({
                 </View>
               );
             })}
+            {colWidth > 0 && nowIndex >= 0 && nowMinutes >= 0 && nowMinutes <= (WEEK_END_HOUR - WEEK_START_HOUR) * 60 && (
+              <View pointerEvents="none" style={[styles.nowLine, { top: nowMinutes * PX_PER_MIN, left: nowIndex * colWidth, width: colWidth }]} />
+            )}
             {colWidth > 0 &&
               visible.map((s) => (
                 <SessionBlock
                   key={s.id}
+                  lane={lanes.get(s.id) ?? { index: 0, count: 1 }}
                   session={s}
                   patientName={patients.find((p) => p.id === s.patientId)?.name ?? ""}
                   weekStart={weekStart}
@@ -118,7 +126,41 @@ export function WeekView({
   );
 }
 
+/** Side-by-side position of sessions that overlap on the same day (greedy lanes per overlap group). */
+function assignLanes(list: Session[]): Map<string, { index: number; count: number }> {
+  const result = new Map<string, { index: number; count: number }>();
+  const byDay = new Map<string, Session[]>();
+  for (const s of list) {
+    const key = toDateKey(new Date(s.date));
+    byDay.set(key, [...(byDay.get(key) ?? []), s]);
+  }
+  for (const daySessions of byDay.values()) {
+    const sorted = [...daySessions].sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
+    let group: { s: Session; lane: number }[] = [];
+    let groupEnd = 0;
+    const close = () => {
+      const count = Math.max(...group.map((g) => g.lane)) + 1;
+      group.forEach((g) => result.set(g.s.id, { index: g.lane, count }));
+      group = [];
+    };
+    for (const s of sorted) {
+      const start = new Date(s.date).getTime();
+      const end = start + s.duration * 60_000;
+      if (group.length && start >= groupEnd) close();
+      const laneEnds: number[] = [];
+      group.forEach((g) => (laneEnds[g.lane] = Math.max(laneEnds[g.lane] ?? 0, new Date(g.s.date).getTime() + g.s.duration * 60_000)));
+      let lane = laneEnds.findIndex((e) => e <= start);
+      if (lane === -1) lane = laneEnds.length;
+      group.push({ s, lane });
+      groupEnd = Math.max(groupEnd, end);
+    }
+    if (group.length) close();
+  }
+  return result;
+}
+
 interface SessionBlockProps {
+  lane: { index: number; count: number };
   session: Session;
   patientName: string;
   weekStart: Date;
@@ -129,7 +171,7 @@ interface SessionBlockProps {
 
 const DRAGGABLE = new Set<string>([SessionStatus.WAITING_CONFIRMATION, SessionStatus.CONFIRMED, SessionStatus.SCHEDULED]);
 
-function SessionBlock({ session, patientName, weekStart, colWidth, onMove, onPress }: SessionBlockProps) {
+function SessionBlock({ lane, session, patientName, weekStart, colWidth, onMove, onPress }: SessionBlockProps) {
   const [drag, setDrag] = useState<{ days: number; minutes: number } | null>(null);
   // PanResponder is created once; keep the latest props in a ref.
   const latest = useRef({ session, weekStart, colWidth, onMove, onPress });
@@ -143,7 +185,10 @@ function SessionBlock({ session, patientName, weekStart, colWidth, onMove, onPre
   const snap = (dx: number, dy: number) => {
     const { colWidth: w } = latest.current;
     const days = Math.max(-dayIndex, Math.min(6 - dayIndex, Math.round(dx / w)));
-    const minutes = Math.round(dy / PX_PER_MIN / SNAP_MIN) * SNAP_MIN;
+    // Keep the session inside the visible hours (dragging far down must not reach the next day).
+    const lastStart = (WEEK_END_HOUR - WEEK_START_HOUR) * 60 - latest.current.session.duration;
+    const raw = Math.round(dy / PX_PER_MIN / SNAP_MIN) * SNAP_MIN;
+    const minutes = Math.max(-minutesFromTop, Math.min(lastStart - minutesFromTop, raw));
     return { days, minutes };
   };
 
@@ -174,24 +219,26 @@ function SessionBlock({ session, patientName, weekStart, colWidth, onMove, onPre
     []
   );
 
-  const top = Math.max(0, (minutesFromTop + (drag?.minutes ?? 0)) * PX_PER_MIN);
-  const left = (dayIndex + (drag?.days ?? 0)) * colWidth + 2;
+  const gridMinutes = (WEEK_END_HOUR - WEEK_START_HOUR) * 60;
+  const top = Math.min(gridMinutes - 20 / PX_PER_MIN, Math.max(0, minutesFromTop + (drag?.minutes ?? 0))) * PX_PER_MIN;
+  const laneWidth = (colWidth - 4) / (drag ? 1 : lane.count);
+  const left = (dayIndex + (drag?.days ?? 0)) * colWidth + 2 + (drag ? 0 : lane.index * laneWidth);
   const height = Math.max(20, session.duration * PX_PER_MIN - 2);
-  const color = getStatusColor(session.status);
+  const tone = statusTone(session.status);
 
   return (
     <View
       {...responder.panHandlers}
       style={[
         styles.block,
-        { top, left, width: colWidth - 4, height, borderLeftColor: color, backgroundColor: `${color}33` },
+        { top, left, width: laneWidth - (lane.count > 1 ? 2 : 0), height, borderColor: toneColors.fg[tone], backgroundColor: toneColors.bg[tone] },
         drag && styles.dragging,
         { cursor: draggable ? "grab" : "pointer", userSelect: "none" } as any,
       ]}
       testID={`week-session-${session.id}`}
       accessibilityRole="button"
     >
-      <Text style={styles.blockTime} numberOfLines={1}>
+      <Text style={[styles.blockTime, { color: toneColors.fg[tone] }]} numberOfLines={1}>
         {formatTime(start)}
       </Text>
       <Text style={styles.blockName} numberOfLines={2}>
@@ -204,13 +251,13 @@ function SessionBlock({ session, patientName, weekStart, colWidth, onMove, onPre
 const styles = StyleSheet.create({
   container: { flex: 1, paddingHorizontal: 8 },
   headerRow: { flexDirection: "row", marginBottom: 4 },
-  dayHeader: { flex: 1, alignItems: "center", paddingVertical: 6, borderRadius: radius.sm },
+  dayHeader: { flex: 1, alignItems: "center", paddingVertical: 6, borderRadius: radius.md, marginHorizontal: 1 },
   holidayHeader: { backgroundColor: colors.dangerLight },
   selectedHeader: { backgroundColor: colors.primary },
-  dayName: { fontSize: 12, fontWeight: "600", color: colors.textSecondary },
-  dayNumber: { fontSize: 16, fontWeight: "700", color: colors.text },
-  todayNumber: { textDecorationLine: "underline" },
-  selectedText: { color: colors.white },
+  dayName: { fontSize: 12, fontWeight: "500", color: colors.textMuted, textTransform: "capitalize" },
+  dayNumber: { fontSize: 16, fontWeight: "600", color: colors.text },
+  todayNumber: { color: colors.primaryDark },
+  selectedText: { color: colors.onPrimary },
   body: { flex: 1 },
   bodyRow: { flexDirection: "row", height: (WEEK_END_HOUR - WEEK_START_HOUR) * HOUR_PX },
   hourLabel: { position: "absolute", right: 6, fontSize: 11, color: colors.textMuted, marginTop: -7 },
@@ -219,15 +266,16 @@ const styles = StyleSheet.create({
   holidayColumn: { backgroundColor: colors.dangerLight },
   vacationColumn: { backgroundColor: colors.infoLight },
   hourLine: { height: HOUR_PX, borderTopWidth: 1, borderTopColor: colors.border },
+  nowLine: { position: "absolute", height: 2, backgroundColor: colors.danger, zIndex: 5 },
   block: {
     position: "absolute",
-    borderRadius: 6,
-    borderLeftWidth: 4,
+    borderRadius: radius.sm,
+    borderWidth: 1,
     paddingHorizontal: 4,
     paddingVertical: 2,
     overflow: "hidden",
   },
-  dragging: { opacity: 0.75, zIndex: 10, shadowColor: colors.shadow, shadowOpacity: 0.25, shadowRadius: 8 },
-  blockTime: { fontSize: 10, fontWeight: "700", color: colors.text },
+  dragging: { opacity: 0.85, zIndex: 10, shadowColor: "#000", shadowOpacity: 0.2, shadowRadius: 10, shadowOffset: { width: 0, height: 4 } },
+  blockTime: { fontSize: 10, fontWeight: "600" },
   blockName: { fontSize: 11, color: colors.text },
 });

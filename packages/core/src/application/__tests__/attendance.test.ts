@@ -15,6 +15,7 @@ import { InvoiceStatus } from "../../domain/value-objects/InvoiceStatus";
 import { CLINIC_PROFILE_DEFAULTS } from "../../domain/entities/ClinicProfile";
 import { ClinicProfileRepository } from "../../domain/ports/ClinicProfileRepository";
 import { NO_SHOW_CHARGE_NOTE } from "../attendance/MarkSessionAttendance";
+import { SetSessionStatus } from "../sessions/SetSessionStatus";
 
 function repos() {
   const sessions = new Map<string, Session>();
@@ -148,5 +149,37 @@ describe("GetPatientBalance", () => {
 
     const balance = await new GetPatientBalance(r.paymentRepo).execute("ana", now);
     expect(balance).toEqual({ charged: 600, paid: 100, pending: 500, overdue: 200 });
+  });
+});
+
+describe("SetSessionStatus after attendance", () => {
+  it("removing an attended session deletes its unpaid charge", async () => {
+    const r = repos();
+    r.patients.set("ana", patient("ana", PaymentFrequency.PER_SESSION, 150000));
+    r.sessions.set("s1", session("s1", "ana"));
+    await new MarkSessionAttendance(r.sessionRepo, r.paymentRepo, r.patientRepo).execute("s1", true);
+    expect(r.payments.size).toBe(1);
+
+    await new SetSessionStatus(r.sessionRepo, r.paymentRepo).execute("s1", SessionStatus.CANCELLED);
+    expect(r.sessions.get("s1")?.status).toBe(SessionStatus.CANCELLED);
+    expect(r.payments.size).toBe(0);
+  });
+
+  it("keeps a charge that was already paid", async () => {
+    const r = repos();
+    r.patients.set("ana", patient("ana", PaymentFrequency.PER_SESSION, 150000));
+    r.sessions.set("s1", session("s1", "ana"));
+    const { charge } = await new MarkSessionAttendance(r.sessionRepo, r.paymentRepo, r.patientRepo).execute("s1", true);
+    r.payments.set(charge!.id, { ...charge!, status: PaymentStatus.PAID, paidAt: new Date() });
+
+    await new SetSessionStatus(r.sessionRepo, r.paymentRepo).execute("s1", SessionStatus.WAITING_CONFIRMATION);
+    expect(r.payments.get(charge!.id)?.status).toBe(PaymentStatus.PAID);
+  });
+
+  it("leaves charges alone between booked states", async () => {
+    const r = repos();
+    r.sessions.set("s1", session("s1", "ana"));
+    await new SetSessionStatus(r.sessionRepo, r.paymentRepo).execute("s1", SessionStatus.CANCELLED);
+    expect(r.paymentRepo.findByPatientId).not.toHaveBeenCalled();
   });
 });

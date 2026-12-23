@@ -1,24 +1,16 @@
 import React, { useEffect } from "react";
-import { View, ActivityIndicator } from "react-native";
 import { Redirect } from "expo-router";
 import { useClinicStore } from "../src/stores/clinicStore";
-import { colors } from "../src/theme";
+import { LoadingScreen } from "../src/components/ui/Spinner";
 
 export default function Index() {
   const { profile, loading, load } = useClinicStore();
 
   useEffect(() => {
-    load();
+    load().catch((e) => console.error("could not load the practice profile:", e));
   }, []);
 
-  if (loading) {
-    return (
-      <View style={{ flex: 1, justifyContent: "center", alignItems: "center", backgroundColor: colors.background }}>
-        <ActivityIndicator size="large" color={colors.primary} />
-      </View>
-    );
-  }
-
+  if (loading) return <LoadingScreen />;
   if (!profile) return <Redirect href="/setup" />;
   return <Redirect href="/(drawer)/dashboard" />;
 }

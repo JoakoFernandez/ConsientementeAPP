@@ -68,9 +68,17 @@ There is no lint config and no app-level test suite; type-check the app with
   `150.000` Gs. and `1,250.50` $). Never `parseFloat` user input.
 - **Strings**: every user-visible string uses `t("section.key")`; add the key to
   `src/i18n/es.ts`, `en.ts` and `it.ts` (keep the three in sync). Spanish uses voseo.
-- **Styling**: colors/radii/shadows only from `src/theme.ts`.
-- **Alerts/confirmations**: `showAlert` / `confirmAction` / `askConfirm` (promise) from
-  `src/utils/alert.ts` (they work on web).
+- **Styling**: colors/radii/type only from `src/theme.ts`. On web/desktop `colors.*` are CSS variables
+  (`var(--c-…)`, light + dark palettes defined by `themeCss()` in `app/_layout.tsx`; the Appearance
+  setting sets `data-theme` on `<html>`), so never compute colours from them (no `${color}33`); props that
+  need a raw value (SVG strokes, `ActivityIndicator`) use `useRawColors()` or `ui/Spinner`. Build screens from
+  `src/components/ui/` (`Button`, `Segmented`, `Badge`, `Field`, `ModalCard`, `Checkbox`, `Icon` = Feather).
+  Hairline borders instead of shadows; no emoji or glyphs as icons; Spanish/Italian labels in sentence case.
+- **Feedback**: run user actions through `attempt(action, successText, undo?)` (`utils/errors.ts`): it shows a
+  toast, an error toast with the translated core message, and "Deshacer" when `undo` is given. Map new
+  user-facing core error messages in `CORE_ERRORS`.
+- **Alerts/confirmations**: `showAlert` / `askConfirm(title, message, ok, cancel, destructive)` from
+  `src/utils/alert.ts` (in-app dialog on web, system alert on native).
 - **Shared stores**: `usePaymentStore` and `useSessionStore` hold a single list reused by several
   screens, and drawer screens stay mounted. Any screen reading them must reload in
   `useFocusEffect` (see `payments/index.tsx`, `calendar.tsx`, `patients/[id].tsx`).
@@ -80,11 +88,14 @@ There is no lint config and no app-level test suite; type-check the app with
   the Executive publishes them. The app layer (`utils/holidays.ts`) adds i18n names and applies the
   professional's `CalendarException`s (`EXTRA_HOLIDAY` adds a day, `WORKING_DAY` cancels a holiday).
   Use `getHoliday(date)` for the effective holiday, `getNationalHoliday` for the built-in one.
-- **Calendar / regular patients**: regular-schedule sessions are created lazily when a day is
-  selected (`ensureScheduleSessions` in `app/(drawer)/calendar.tsx`) and **always** created: on a
-  holiday or vacation day they are created as `CANCELLED` with `cancelReason` `HOLIDAY` / `VACATION`.
+- **Calendar / regular patients**: regular-schedule sessions are created lazily, one day at a time, by
+  `ensureRegularSessions(day)` (`utils/regularSessions.ts`), called by every screen that shows that day
+  (calendar, dashboard for today/tomorrow, reminders). They are **always** created: on a holiday or vacation
+  day as `CANCELLED` with `cancelReason` `HOLIDAY` / `VACATION`. No slots before the patient's `createdAt`.
   Never delete sessions to "remove" them: set `CANCELLED` + reason so they are not re-created.
   - `REMOVED` (or legacy `null`): hidden in the day plan.
+  - `RESCHEDULED`: placeholder left at a regular slot whose session was moved (`RescheduleSession` with
+    `keepRegularSlot`); hidden and not counted as a cancellation in reports.
   - `HOLIDAY` / `VACATION`: shown greyed with "Reactivar"; reactivating clears the reason.
 - **Vacations** (`utils/dayOff.ts`): never save a vacation over active sessions. `findConflicts`
   includes regular slots not yet created; the user must cancel them explicitly
@@ -93,6 +104,9 @@ There is no lint config and no app-level test suite; type-check the app with
   `loading` branch or a month reload resets them.
 - **Attendance**: use `markAttendance` (core `MarkSessionAttendance`), not `setStatus`, for
   COMPLETED / NO_SHOW — it creates/removes the per-session PENDING charge (`Payment.sessionId`).
+  `SetSessionStatus` (built with the payment repo) deletes the unpaid charge when a session leaves
+  COMPLETED / NO_SHOW. Money "collected" in a period counts by `paidAt` (core `paidOn` / `collectedBetween`)
+  on every screen.
   Balances come from `GetPatientBalance` (overdue = pending older than 30 days).
 - **Birthdays/age**: when `Patient.birthDate` is set, age and minor/adult are derived in core
   (`ageOn`, `ageCategoryFor`); display with `displayAge()` from `utils/birthdays.ts`.
@@ -134,7 +148,7 @@ There is no lint config and no app-level test suite; type-check the app with
 ## Known issues (not yet fixed)
 
 - Native sqlite storage is not encrypted (web is).
-- Sync is a stub: nothing writes `sync_queue`; on web "Sync now" only sets a timestamp.
+- Sync is a stub: nothing writes `sync_queue`; Settings no longer shows it (`syncStore` is dead code).
 - Prisma schema lags core: missing `WAITING_CONFIRMATION`/`CONFIRMED`/`NO_SHOW`, `cancelReason`,
   `birthDate`, `phone`, `Payment.sessionId`/`method`/`receiptNumber`, session types/fees, clinical notes,
   calendar exceptions and `ClinicProfile`;
@@ -144,7 +158,8 @@ There is no lint config and no app-level test suite; type-check the app with
 - Language, currency, birthday and backup settings are persisted via `localStorage` (web and desktop),
   not on native. Changing the language re-mounts the navigator (`key={language}` in `app/_layout.tsx`).
 - Sessions are sorted ASC in sqlite and DESC in localStorage.
-- `getFrequencyLabel` is a hard-coded bilingual string; some placeholders are Spanish only.
+- `DECREES[2027]` is empty: no 2027 holiday decree had been published as of 2026-12-21.
+- See `docs/qa-report-2026-12-23.md` for the open findings of the last QA pass.
 - No UI to deactivate a patient.
 - `cdp-test.js` / `cdp_test.ps1` at the root are ad-hoc browser smoke scripts (they assume Docker
   paths and a Chrome on port 9222); `puppeteer-core` is listed in the app's runtime deps only for them.

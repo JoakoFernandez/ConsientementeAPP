@@ -1,11 +1,15 @@
 import React, { useEffect, useState } from "react";
-import { Modal, View, Text, TextInput, TouchableOpacity, StyleSheet } from "react-native";
+import { View, Text, StyleSheet } from "react-native";
 import { SessionType } from "@consientemente/core";
 import { t } from "../i18n";
-import { showAlert } from "../utils/alert";
+import { attempt } from "../utils/errors";
 import { currencySymbol, parseAmount } from "../utils/formatters";
 import { useSessionTypeStore } from "../stores/sessionTypeStore";
-import { colors, radius, cardShadow } from "../theme";
+import { colors } from "../theme";
+import { ModalCard } from "./ui/ModalCard";
+import { Field } from "./ui/Field";
+import { Button } from "./ui/Button";
+import { Checkbox } from "./ui/Checkbox";
 
 interface SessionTypeModalProps {
   visible: boolean;
@@ -21,6 +25,7 @@ export function SessionTypeModal({ visible, type, onClose }: SessionTypeModalPro
   const [fee, setFee] = useState("0");
   const [isOnline, setIsOnline] = useState(false);
   const [isActive, setIsActive] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!visible) return;
@@ -29,74 +34,60 @@ export function SessionTypeModal({ visible, type, onClose }: SessionTypeModalPro
     setFee(String(type?.fee ?? 0));
     setIsOnline(type?.isOnline ?? false);
     setIsActive(type?.isActive ?? true);
+    setError(null);
   }, [visible]);
 
   async function handleSave() {
+    const minutes = parseInt(duration, 10);
     const feeValue = parseAmount(fee || "0");
-    try {
-      await save({ id: type?.id, name, duration: parseInt(duration, 10), fee: feeValue, isOnline, isActive });
-      onClose();
-    } catch (e: any) {
-      showAlert(t("common.error"), e?.message || String(e));
-    }
+    const problem = !name.trim()
+      ? t("errors.nameRequired")
+      : Number.isNaN(minutes) || minutes <= 0
+        ? t("session.invalidDuration")
+        : Number.isNaN(feeValue) || feeValue < 0
+          ? t("patient.invalidAmount")
+          : null;
+    setError(problem);
+    if (problem) return;
+    const saved = await attempt(() => save({ id: type?.id, name, duration: minutes, fee: feeValue, isOnline, isActive }), t("feedback.saved"));
+    if (saved !== undefined) onClose();
   }
 
-  const toggle = (label: string, value: boolean, set: (v: boolean) => void) => (
-    <TouchableOpacity style={styles.toggleRow} onPress={() => set(!value)}>
-      <View style={[styles.box, value && styles.boxOn]}>{value && <Text style={styles.check}>✓</Text>}</View>
-      <Text style={styles.toggleText}>{label}</Text>
-    </TouchableOpacity>
-  );
-
   return (
-    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
-      <View style={styles.overlay}>
-        <View style={styles.card}>
-          <Text style={styles.title}>{type ? t("sessionType.edit") : t("sessionType.new")}</Text>
-          <Text style={styles.label}>{t("sessionType.name")}</Text>
-          <TextInput style={styles.input} value={name} onChangeText={setName} placeholderTextColor={colors.textMuted} />
-          <Text style={styles.label}>{t("sessionType.duration")}</Text>
-          <TextInput style={styles.input} value={duration} onChangeText={(v) => setDuration(v.replace(/\D/g, ""))} keyboardType="numeric" />
-          <Text style={styles.label}>
-            {t("sessionType.fee")} ({currencySymbol()})
-          </Text>
-          <TextInput style={styles.input} value={fee} onChangeText={(v) => setFee(v.replace(/[^\d.,]/g, ""))} keyboardType="numeric" />
-          <Text style={styles.hint}>{t("sessionType.feeHint")}</Text>
-          {toggle(t("sessionType.online"), isOnline, setIsOnline)}
-          {toggle(t("sessionType.active"), isActive, setIsActive)}
-          <View style={styles.btnRow}>
-            <TouchableOpacity style={[styles.btn, styles.cancelBtn]} onPress={onClose}>
-              <Text style={styles.cancelText}>{t("common.cancel")}</Text>
-            </TouchableOpacity>
-            <TouchableOpacity style={[styles.btn, styles.saveBtn]} onPress={handleSave}>
-              <Text style={styles.saveText}>{t("common.save")}</Text>
-            </TouchableOpacity>
-          </View>
-        </View>
+    <ModalCard
+      visible={visible}
+      title={type ? t("sessionType.edit") : t("sessionType.new")}
+      onClose={onClose}
+      width={420}
+      footer={
+        <>
+          {error ? <Text style={styles.error}>{error}</Text> : null}
+          <Button variant="secondary" label={t("common.cancel")} onPress={onClose} />
+          <Button label={t("common.save")} onPress={handleSave} />
+        </>
+      }
+    >
+      <Field label={t("sessionType.name")} value={name} onChangeText={setName} />
+      <View style={styles.row}>
+        <Field containerStyle={styles.flex} label={t("sessionType.duration")} value={duration} onChangeText={(v) => setDuration(v.replace(/\D/g, ""))} keyboardType="numeric" />
+        <Field
+          containerStyle={styles.flex}
+          label={`${t("sessionType.fee")} (${currencySymbol()})`}
+          value={fee}
+          onChangeText={(v) => setFee(v.replace(/[^\d.,]/g, ""))}
+          keyboardType="numeric"
+        />
       </View>
-    </Modal>
+      <Text style={styles.hint}>{t("sessionType.feeHint")}</Text>
+      <Checkbox label={t("sessionType.online")} value={isOnline} onChange={setIsOnline} />
+      <Checkbox label={t("sessionType.active")} value={isActive} onChange={setIsActive} />
+    </ModalCard>
   );
 }
 
 const styles = StyleSheet.create({
-  overlay: { flex: 1, backgroundColor: "rgba(62,54,46,0.45)", justifyContent: "center", padding: radius.lg },
-  card: { backgroundColor: colors.surface, borderRadius: radius.lg, padding: radius.lg, width: "100%", maxWidth: 440, alignSelf: "center", ...cardShadow },
-  title: { fontSize: 18, fontWeight: "700", color: colors.text, marginBottom: 6 },
-  label: { fontSize: 13, fontWeight: "600", color: colors.textSecondary, marginTop: 10, marginBottom: 4 },
-  hint: { fontSize: 12, color: colors.textMuted, marginTop: 4 },
-  input: {
-    backgroundColor: colors.surfaceSoft, borderRadius: radius.sm, paddingHorizontal: 12, paddingVertical: 10,
-    fontSize: 15, borderWidth: 1, borderColor: colors.border, color: colors.text,
-  },
-  toggleRow: { flexDirection: "row", alignItems: "center", gap: 10, marginTop: 12 },
-  box: { width: 22, height: 22, borderRadius: 4, borderWidth: 2, borderColor: colors.primary, alignItems: "center", justifyContent: "center" },
-  boxOn: { backgroundColor: colors.primary },
-  check: { color: colors.white, fontWeight: "800", fontSize: 14, lineHeight: 16 },
-  toggleText: { fontSize: 14, color: colors.text },
-  btnRow: { flexDirection: "row", gap: 10, marginTop: 18 },
-  btn: { flex: 1, paddingVertical: 12, borderRadius: radius.md, alignItems: "center" },
-  cancelBtn: { backgroundColor: colors.surfaceMuted },
-  cancelText: { color: colors.textSecondary, fontWeight: "600" },
-  saveBtn: { backgroundColor: colors.primary },
-  saveText: { color: colors.white, fontWeight: "700" },
+  row: { flexDirection: "row", gap: 12 },
+  flex: { flex: 1 },
+  hint: { fontSize: 12, color: colors.textMuted, marginTop: -6 },
+  error: { flex: 1, alignSelf: "center", fontSize: 13, color: colors.dangerText },
 });

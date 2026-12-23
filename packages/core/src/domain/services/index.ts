@@ -9,3 +9,4 @@ export { renderReminderTemplate } from "./reminderTemplate";
 export type { ReminderValues } from "./reminderTemplate";
 export { findOverlaps } from "./overlaps";
 export type { SlotCandidate } from "./overlaps";
+export { paidOn, collectedBetween } from "./collected";

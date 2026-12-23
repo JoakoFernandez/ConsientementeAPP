@@ -1,11 +1,16 @@
 import React, { useMemo, useState } from "react";
-import { View, Text, StyleSheet, TouchableOpacity, Linking } from "react-native";
+import { View, Text, StyleSheet, Linking, TextInput } from "react-native";
 import { Session, Patient, SessionStatus, CancelReason } from "@consientemente/core";
-import { formatTime, formatDate } from "../utils/date";
+import { formatTime, formatLongDay } from "../utils/date";
 import { BirthdayInfo } from "../utils/birthdays";
 import { reminderUrl, sendReminder } from "../utils/reminders";
+import { getWeekDayLabel } from "../utils/formatters";
 import { t } from "../i18n";
-import { colors, radius, cardShadow } from "../theme";
+import { colors, radius, type } from "../theme";
+import { Button } from "./ui/Button";
+import { Segmented } from "./ui/Segmented";
+import { Icon, IconName } from "./ui/Icon";
+import { Badge } from "./ui/Badge";
 
 export interface DayAction {
   label: string;
@@ -19,7 +24,7 @@ interface DayPlanPanelProps {
   sessions: Session[];
   patients: Patient[];
   holiday?: string | null;
-  /** Vacation badge text, if the day is inside a vacation. */
+  /** Vacation note, if the day is inside a vacation. */
   vacation?: string | null;
   /** Shown when a national holiday was marked as working day. */
   workingDayNote?: string | null;
@@ -40,6 +45,8 @@ interface DayPlanPanelProps {
   onReminderSent: (session: Session) => void;
   onReschedule: (session: Session) => void;
 }
+
+const hasStarted = (session: Session) => new Date(session.date).getTime() <= Date.now();
 
 export function DateDetailPanel({
   date,
@@ -63,376 +70,246 @@ export function DateDetailPanel({
   onReschedule,
 }: DayPlanPanelProps) {
   const [showAddList, setShowAddList] = useState(false);
+  const [query, setQuery] = useState("");
 
   const addedPatientIds = useMemo(() => new Set(sessions.map((s) => s.patientId)), [sessions]);
-
   const otherPatients = useMemo(
-    () => patients.filter((p) => p.isActive && !addedPatientIds.has(p.id)),
-    [patients, addedPatientIds]
+    () =>
+      patients.filter(
+        (p) => p.isActive && !addedPatientIds.has(p.id) && p.name.toLowerCase().includes(query.trim().toLowerCase())
+      ),
+    [patients, addedPatientIds, query]
   );
-
-  const getPatientName = (patientId: string) =>
-    patients.find((p) => p.id === patientId)?.name ?? t("common.unknown");
-
-  const defaultTime = (patient: Patient) => patient.regularSchedules[0]?.time ?? "09:00";
-
-  const renderStatusChips = (session: Session) => (
-    <View style={styles.chipRow}>
-      <TouchableOpacity
-        style={[styles.chip, session.status === SessionStatus.WAITING_CONFIRMATION && styles.chipActiveWaiting]}
-        onPress={() =>
-          session.status !== SessionStatus.WAITING_CONFIRMATION &&
-          onToggleStatus(session, SessionStatus.WAITING_CONFIRMATION)
-        }
-      >
-        <Text
-          style={[
-            styles.chipText,
-            session.status === SessionStatus.WAITING_CONFIRMATION && styles.chipTextActive,
-          ]}
-        >
-          {t("calendar.waiting")}
-        </Text>
-      </TouchableOpacity>
-      <TouchableOpacity
-        style={[styles.chip, session.status === SessionStatus.CONFIRMED && styles.chipActiveConfirmed]}
-        onPress={() =>
-          session.status !== SessionStatus.CONFIRMED && onToggleStatus(session, SessionStatus.CONFIRMED)
-        }
-      >
-        <Text
-          style={[styles.chipText, session.status === SessionStatus.CONFIRMED && styles.chipTextActive]}
-        >
-          {t("calendar.confirmed")}
-        </Text>
-      </TouchableOpacity>
-    </View>
-  );
-
-  // Once a session has started, the professional records attendance instead of confirmation.
-  const renderAttendanceChips = (session: Session) => (
-    <View style={styles.chipRow}>
-      <TouchableOpacity
-        style={[styles.chip, session.status === SessionStatus.COMPLETED && styles.chipActiveConfirmed]}
-        onPress={() => session.status !== SessionStatus.COMPLETED && onMarkAttendance(session, true)}
-      >
-        <Text style={[styles.chipText, session.status === SessionStatus.COMPLETED && styles.chipTextActive]}>
-          {t("attendance.attended")}
-        </Text>
-      </TouchableOpacity>
-      <TouchableOpacity
-        style={[styles.chip, session.status === SessionStatus.NO_SHOW && styles.chipActiveNoShow]}
-        onPress={() => session.status !== SessionStatus.NO_SHOW && onMarkAttendance(session, false)}
-      >
-        <Text style={[styles.chipText, session.status === SessionStatus.NO_SHOW && styles.chipTextActive]}>
-          {t("attendance.noShow")}
-        </Text>
-      </TouchableOpacity>
-    </View>
-  );
-  const hasStarted = (session: Session) => new Date(session.date).getTime() <= Date.now();
-
-  const renderReminder = (session: Session) => {
-    const patient = patients.find((p) => p.id === session.patientId);
-    const canSend = !!patient && reminderUrl(patient, session) !== null;
-    return (
-      <TouchableOpacity
-        style={[styles.reminderBtn, !canSend && styles.reminderBtnDisabled]}
-        onPress={() => {
-          if (!patient) return;
-          sendReminder(patient, session);
-          onReminderSent(session);
-        }}
-        disabled={!canSend}
-      >
-        <Text style={[styles.reminderText, !canSend && styles.reminderTextDisabled]}>
-          {!canSend
-            ? t("reminder.noPhone")
-            : session.reminderSentAt
-              ? t("reminder.sent", { time: formatTime(new Date(session.reminderSentAt)) })
-              : t("reminder.send")}
-        </Text>
-      </TouchableOpacity>
-    );
-  };
+  const patientOf = (id: string) => patients.find((p) => p.id === id);
 
   return (
     <View style={styles.container}>
       <View style={styles.headerRow}>
-        <Text style={styles.dateTitle}>{formatDate(date)}</Text>
-        <TouchableOpacity style={styles.newSessionBtn} onPress={onNewSession}>
-          <Text style={styles.newSessionText}>+ {t("session.new")}</Text>
-        </TouchableOpacity>
+        <Text style={styles.dateTitle}>{formatLongDay(date)}</Text>
+        <Button size="sm" icon="plus" label={t("session.new")} onPress={onNewSession} testID="day-new-session" />
       </View>
-      {holiday ? (
-        <View style={styles.holidayBadge}>
-          <Text style={styles.holidayBadgeText}>
-            {t("calendar.holiday")}: {holiday}
-          </Text>
-        </View>
-      ) : null}
-      {vacation ? (
-        <View style={styles.vacationBadge}>
-          <Text style={styles.vacationBadgeText}>{vacation}</Text>
-        </View>
-      ) : null}
-      {workingDayNote ? (
-        <View style={styles.workingBadge}>
-          <Text style={styles.workingBadgeText}>{workingDayNote}</Text>
-        </View>
-      ) : null}
-      {birthdays.length > 0 && (
-        <View style={styles.birthdayBox}>
-          <Text style={styles.birthdayTitle}>🎂 {t("birthday.title")}</Text>
+
+      {(holiday || vacation || workingDayNote || birthdays.length > 0) && (
+        <View style={styles.notes}>
+          {holiday ? <DayNote icon="flag" tone="danger" text={`${t("calendar.holiday")}: ${holiday}`} /> : null}
+          {vacation ? <DayNote icon="sun" tone="info" text={vacation} /> : null}
+          {workingDayNote ? <DayNote icon="briefcase" tone="neutral" text={workingDayNote} /> : null}
           {birthdays.map((b) => (
-            <Text key={b.patient.id} style={styles.birthdayItem}>
-              {b.patient.name} — {t("birthday.turns", { age: b.turns })}
-            </Text>
+            <DayNote key={b.patient.id} icon="gift" tone="success" text={`${b.patient.name} · ${t("birthday.turns", { age: b.turns })}`} />
           ))}
         </View>
       )}
+
       {dayActions.length > 0 && (
         <View style={styles.dayActionRow}>
           {dayActions.map((a) => (
-            <TouchableOpacity
-              key={a.label}
-              style={[styles.dayActionBtn, a.tone === "danger" && styles.dayActionDanger]}
-              onPress={a.onPress}
-            >
-              <Text style={[styles.dayActionText, a.tone === "danger" && styles.dayActionDangerText]}>{a.label}</Text>
-            </TouchableOpacity>
+            <Button key={a.label} size="sm" variant={a.tone === "danger" ? "secondary" : "ghost"} label={a.label} onPress={a.onPress} />
           ))}
         </View>
       )}
 
-      <Text style={styles.sectionTitle}>{t("calendar.patientsOfDay")} ({sessions.length})</Text>
+      <Text style={styles.sectionTitle}>
+        {t("calendar.patientsOfDay")} · {sessions.filter((s) => s.status !== SessionStatus.CANCELLED).length}
+      </Text>
       {sessions.length === 0 ? (
         <Text style={styles.emptyText}>{t("calendar.noPatientsOfDay")}</Text>
       ) : (
-        sessions.map((s) => {
-          const cancelled = s.status === SessionStatus.CANCELLED;
-          return (
-            <View key={s.id} style={[styles.sessionCard, cancelled && styles.sessionCardCancelled]}>
-              <View style={styles.sessionHeader}>
-                <View style={[styles.sessionInfo, cancelled && styles.cancelledInfo]}>
-                  <Text style={[styles.patientName, cancelled && styles.cancelledText]}>{getPatientName(s.patientId)}</Text>
-                  <Text style={styles.sessionTime}>
-                    {formatTime(new Date(s.date))} · {s.duration}min
-                    {s.typeId && typeNames[s.typeId] ? ` · ${typeNames[s.typeId]}` : ""}
-                    {cancelled
-                      ? ` · ${t(s.cancelReason === CancelReason.VACATION ? "dayOff.cancelledVacation" : "dayOff.cancelledHoliday")}`
-                      : ""}
-                  </Text>
+        <View style={styles.list}>
+          {sessions.map((s, i) => (
+            <SessionRow
+              key={s.id}
+              session={s}
+              first={i === 0}
+              patient={patientOf(s.patientId)}
+              typeName={s.typeId ? typeNames[s.typeId] : undefined}
+              hasNote={sessionsWithNotes.has(s.id)}
+              onRemove={() => onRemovePatient(s)}
+              onToggleStatus={(status) => onToggleStatus(s, status)}
+              onReactivate={() => onReactivate(s)}
+              onAttendance={(attended) => onMarkAttendance(s, attended)}
+              onNote={() => onOpenNote(s)}
+              onReminder={() => {
+                const p = patientOf(s.patientId);
+                if (!p) return;
+                sendReminder(p, s);
+                onReminderSent(s);
+              }}
+              onReschedule={() => onReschedule(s)}
+            />
+          ))}
+        </View>
+      )}
+
+      <Button
+        variant="ghost"
+        size="sm"
+        icon={showAddList ? "chevron-up" : "user-plus"}
+        label={t("calendar.addPatient")}
+        onPress={() => setShowAddList((v) => !v)}
+        style={styles.addToggle}
+      />
+      {showAddList && (
+        <View style={styles.addPanel}>
+          <TextInput
+            style={styles.search}
+            placeholder={t("common.search")}
+            value={query}
+            onChangeText={setQuery}
+            accessibilityLabel={t("common.search")}
+          />
+          {otherPatients.length === 0 ? (
+            <Text style={styles.emptyText}>{t("calendar.allPatientsAdded")}</Text>
+          ) : (
+            otherPatients.map((p) => {
+              const time = p.regularSchedules[0]?.time ?? "09:00";
+              return (
+                <View key={p.id} style={styles.suggestRow}>
+                  <View style={styles.flex}>
+                    <Text style={styles.name}>{p.name}</Text>
+                    <Text style={styles.meta}>
+                      {p.regularSchedules.length > 0
+                        ? p.regularSchedules.map((sc) => `${getWeekDayLabel(sc.weekDay)} ${sc.time}`).join(" · ")
+                        : t("calendar.noFixedSchedule")}
+                    </Text>
+                  </View>
+                  <Button size="sm" variant="secondary" icon="plus" label={time} onPress={() => onAddPatient(p, time)} />
                 </View>
-                {cancelled ? (
-                  <TouchableOpacity onPress={() => onReactivate(s)} style={styles.removeBtn}>
-                    <Text style={styles.reactivateText}>{t("dayOff.reactivate")}</Text>
-                  </TouchableOpacity>
-                ) : (
-                  <TouchableOpacity onPress={() => onRemovePatient(s)} style={styles.removeBtn}>
-                    <Text style={styles.removeText}>{t("calendar.removePatient")}</Text>
-                  </TouchableOpacity>
-                )}
-              </View>
-              {!cancelled && (hasStarted(s) ? renderAttendanceChips(s) : renderStatusChips(s))}
-              <View style={styles.cardFooter}>
-                {!cancelled && !hasStarted(s) && renderReminder(s)}
-                {!cancelled && s.videoLink ? (
-                  <TouchableOpacity style={styles.joinBtn} onPress={() => Linking.openURL(s.videoLink)}>
-                    <Text style={styles.joinText}>▶ {t("sessionType.join")}</Text>
-                  </TouchableOpacity>
-                ) : null}
-                {!cancelled && !hasStarted(s) && (
-                  <TouchableOpacity style={styles.noteBtn} onPress={() => onReschedule(s)}>
-                    <Text style={styles.noteBtnText}>{t("week.reschedule")}</Text>
-                  </TouchableOpacity>
-                )}
-                {!cancelled && (
-                  <TouchableOpacity style={styles.noteBtn} onPress={() => onOpenNote(s)}>
-                    <Text style={styles.noteBtnText}>{sessionsWithNotes.has(s.id) ? t("notes.sessionHasNote") : t("notes.session")}</Text>
-                  </TouchableOpacity>
-                )}
-              </View>
-            </View>
-          );
-        })
+              );
+            })
+          )}
+        </View>
       )}
-
-      <TouchableOpacity style={styles.addPatientBtn} onPress={() => setShowAddList((v) => !v)}>
-        <Text style={styles.addPatientText}>{t("calendar.addPatient")}</Text>
-      </TouchableOpacity>
-
-      {showAddList && otherPatients.length === 0 && (
-        <Text style={styles.emptyText}>{t("calendar.noPatientsOfDay")}</Text>
-      )}
-      {showAddList &&
-        otherPatients.map((p) => (
-          <View key={p.id} style={styles.suggestCard}>
-            <View style={styles.suggestInfo}>
-              <Text style={styles.patientName}>{p.name}</Text>
-              <Text style={styles.sessionTime}>
-                {p.regularSchedules.length > 0
-                  ? `${t("patient.weekDay")} ${formatTime(dateFromTime(date, defaultTime(p)))}`
-                  : formatTime(dateFromTime(date, defaultTime(p)))}
-              </Text>
-            </View>
-            <TouchableOpacity style={styles.addBtn} onPress={() => onAddPatient(p, defaultTime(p))}>
-              <Text style={styles.addBtnText}>+</Text>
-            </TouchableOpacity>
-          </View>
-        ))}
     </View>
   );
 }
 
-function dateFromTime(date: Date, time: string): Date {
-  const [h, m] = time.split(":").map((n) => parseInt(n, 10));
-  const d = new Date(date);
-  d.setHours(h || 9, m || 0, 0, 0);
-  return d;
+function DayNote({ icon, text, tone }: { icon: IconName; text: string; tone: "danger" | "info" | "neutral" | "success" }) {
+  const fg = { danger: colors.dangerText, info: colors.infoText, neutral: colors.textSecondary, success: colors.successText }[tone];
+  return (
+    <View style={styles.dayNote}>
+      <Icon name={icon} size={14} color={fg} />
+      <Text style={[styles.dayNoteText, { color: fg }]}>{text}</Text>
+    </View>
+  );
+}
+
+interface SessionRowProps {
+  session: Session;
+  first: boolean;
+  patient?: Patient;
+  typeName?: string;
+  hasNote: boolean;
+  onRemove: () => void;
+  onToggleStatus: (status: SessionStatus) => void;
+  onReactivate: () => void;
+  onAttendance: (attended: boolean) => void;
+  onNote: () => void;
+  onReminder: () => void;
+  onReschedule: () => void;
+}
+
+function SessionRow({ session: s, first, patient, typeName, hasNote, ...on }: SessionRowProps) {
+  const cancelled = s.status === SessionStatus.CANCELLED;
+  const started = hasStarted(s);
+  const canRemind = !!patient && reminderUrl(patient, s) !== null;
+  const meta = [`${s.duration} min`, typeName].filter(Boolean).join(" · ");
+
+  return (
+    <View style={[styles.row, !first && styles.rowDivider]}>
+      <Text style={[styles.time, cancelled && styles.muted]}>
+        {formatTime(new Date(s.date))}
+      </Text>
+      <View style={styles.flex}>
+        <View style={styles.nameLine}>
+          <Text style={[styles.name, cancelled && styles.cancelledName]} numberOfLines={1}>
+            {patient?.name ?? t("common.unknown")}
+          </Text>
+          {cancelled && (
+            <Badge tone="neutral" label={t(s.cancelReason === CancelReason.VACATION ? "dayOff.cancelledVacation" : "dayOff.cancelledHoliday")} />
+          )}
+        </View>
+        <Text style={styles.meta}>{meta}</Text>
+
+        {cancelled ? (
+          <View style={styles.actions}>
+            <Button size="sm" variant="secondary" icon="rotate-ccw" label={t("dayOff.reactivate")} onPress={on.onReactivate} />
+          </View>
+        ) : (
+          <>
+            <View style={styles.primary}>
+              {started ? (
+                <Segmented
+                  value={s.status === SessionStatus.COMPLETED ? "yes" : s.status === SessionStatus.NO_SHOW ? "no" : ""}
+                  options={[
+                    { value: "yes", label: t("attendance.attended") },
+                    { value: "no", label: t("attendance.noShow") },
+                  ]}
+                  onChange={(v) => {
+                    const attended = v === "yes";
+                    if ((attended && s.status !== SessionStatus.COMPLETED) || (!attended && s.status !== SessionStatus.NO_SHOW)) on.onAttendance(attended);
+                  }}
+                />
+              ) : (
+                <Segmented
+                  value={s.status === SessionStatus.CONFIRMED ? SessionStatus.CONFIRMED : SessionStatus.WAITING_CONFIRMATION}
+                  options={[
+                    { value: SessionStatus.WAITING_CONFIRMATION, label: t("calendar.waiting") },
+                    { value: SessionStatus.CONFIRMED, label: t("calendar.confirmed") },
+                  ]}
+                  onChange={(v) => v !== s.status && on.onToggleStatus(v)}
+                />
+              )}
+            </View>
+            <View style={styles.actions}>
+              {!started && (
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  icon="message-circle"
+                  disabled={!canRemind}
+                  label={!canRemind ? t("reminder.noPhone") : s.reminderSentAt ? t("reminder.sentShort") : t("reminder.send")}
+                  onPress={on.onReminder}
+                />
+              )}
+              {s.videoLink ? <Button size="sm" variant="ghost" icon="video" label={t("sessionType.join")} onPress={() => Linking.openURL(s.videoLink)} /> : null}
+              {!started && <Button size="sm" variant="ghost" icon="clock" label={t("week.reschedule")} onPress={on.onReschedule} />}
+              <Button size="sm" variant="ghost" icon="file-text" label={hasNote ? t("notes.sessionHasNote") : t("notes.session")} onPress={on.onNote} />
+              <Button size="sm" variant="ghost" icon="x" label={t("calendar.removePatient")} onPress={on.onRemove} />
+            </View>
+          </>
+        )}
+      </View>
+    </View>
+  );
 }
 
 const styles = StyleSheet.create({
-  container: { padding: radius.lg, backgroundColor: colors.surfaceMuted, borderRadius: radius.md, margin: 8 },
-  headerRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: radius.md },
-  dateTitle: { fontSize: 18, fontWeight: "700", color: colors.text },
-  newSessionBtn: {
-    backgroundColor: colors.primary,
-    borderRadius: radius.sm,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
+  container: { gap: 12 },
+  flex: { flex: 1, minWidth: 0 },
+  headerRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 12 },
+  dateTitle: { ...type.title, color: colors.text, flexShrink: 1 },
+  notes: { gap: 6 },
+  dayNote: { flexDirection: "row", alignItems: "center", gap: 8 },
+  dayNoteText: { fontSize: 13 },
+  dayActionRow: { flexDirection: "row", flexWrap: "wrap", gap: 6, marginLeft: -10 },
+  sectionTitle: { ...type.label, color: colors.textMuted, textTransform: "uppercase", marginTop: 4 },
+  emptyText: { fontSize: 14, color: colors.textSecondary },
+  list: { backgroundColor: colors.surface, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.border },
+  row: { flexDirection: "row", gap: 12, paddingVertical: 12, paddingHorizontal: 14 },
+  rowDivider: { borderTopWidth: 1, borderTopColor: colors.border },
+  time: { width: 48, fontSize: 15, fontWeight: "600", color: colors.text, paddingTop: 1, fontVariant: ["tabular-nums"] },
+  muted: { color: colors.textMuted },
+  nameLine: { flexDirection: "row", alignItems: "center", gap: 8, flexWrap: "wrap" },
+  name: { fontSize: 15, fontWeight: "500", color: colors.text },
+  cancelledName: { color: colors.textMuted, textDecorationLine: "line-through" },
+  meta: { fontSize: 13, color: colors.textSecondary, marginTop: 2 },
+  primary: { marginTop: 10 },
+  actions: { flexDirection: "row", flexWrap: "wrap", gap: 2, marginTop: 8, marginLeft: -10 },
+  addToggle: { alignSelf: "flex-start", marginLeft: -10 },
+  addPanel: { backgroundColor: colors.surface, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.border, padding: 12, gap: 4 },
+  search: {
+    backgroundColor: colors.surfaceSoft, borderWidth: 1, borderColor: colors.border, borderRadius: radius.md,
+    paddingHorizontal: 12, paddingVertical: 8, fontSize: 14, color: colors.text, marginBottom: 6,
   },
-  newSessionText: { color: colors.white, fontSize: 13, fontWeight: "700" },
-  holidayBadge: {
-    backgroundColor: colors.dangerLight,
-    borderRadius: radius.sm,
-    paddingHorizontal: radius.md,
-    paddingVertical: 6,
-    marginBottom: radius.md,
-    alignSelf: "flex-start",
-  },
-  holidayBadgeText: { color: colors.dangerText, fontSize: 13, fontWeight: "600" },
-  vacationBadge: {
-    backgroundColor: colors.infoLight,
-    borderRadius: radius.sm,
-    paddingHorizontal: radius.md,
-    paddingVertical: 6,
-    marginBottom: radius.md,
-    alignSelf: "flex-start",
-  },
-  vacationBadgeText: { color: colors.infoText, fontSize: 13, fontWeight: "600" },
-  workingBadge: {
-    backgroundColor: colors.successLight,
-    borderRadius: radius.sm,
-    paddingHorizontal: radius.md,
-    paddingVertical: 6,
-    marginBottom: radius.md,
-    alignSelf: "flex-start",
-  },
-  workingBadgeText: { color: colors.successText, fontSize: 13, fontWeight: "600" },
-  birthdayBox: {
-    backgroundColor: colors.warningLight,
-    borderRadius: radius.sm,
-    paddingHorizontal: radius.md,
-    paddingVertical: 8,
-    marginBottom: radius.md,
-  },
-  birthdayTitle: { color: colors.warningText, fontSize: 13, fontWeight: "700" },
-  birthdayItem: { color: colors.text, fontSize: 13, marginTop: 2 },
-  dayActionRow: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginBottom: radius.md },
-  dayActionBtn: {
-    borderWidth: 1,
-    borderColor: colors.primary,
-    borderRadius: radius.sm,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-  },
-  dayActionText: { color: colors.primaryDark, fontSize: 12, fontWeight: "700" },
-  dayActionDanger: { borderColor: colors.danger },
-  dayActionDangerText: { color: colors.dangerText },
-  sessionCardCancelled: { backgroundColor: colors.surfaceSoft },
-  cancelledInfo: { opacity: 0.6 },
-  cancelledText: { textDecorationLine: "line-through" },
-  reactivateText: { color: colors.primaryDark, fontSize: 12, fontWeight: "700" },
-  sectionTitle: { fontSize: 14, fontWeight: "600", color: colors.textSecondary, marginBottom: 8, marginTop: 8 },
-  emptyText: { color: colors.textMuted, fontStyle: "italic", marginBottom: 8 },
-  sessionCard: {
-    backgroundColor: colors.surface,
-    borderRadius: radius.sm,
-    padding: radius.md,
-    marginBottom: 8,
-    ...cardShadow,
-  },
-  sessionHeader: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
-  sessionInfo: { flex: 1 },
-  patientName: { fontWeight: "600", fontSize: 15, color: colors.text },
-  sessionTime: { fontSize: 13, color: colors.textSecondary, marginTop: 2 },
-  removeBtn: { paddingHorizontal: 8, paddingVertical: 4 },
-  removeText: { color: colors.danger, fontSize: 12, fontWeight: "600" },
-  joinBtn: { alignSelf: "flex-start", marginTop: 8, backgroundColor: colors.infoLight, borderRadius: radius.sm, paddingHorizontal: 10, paddingVertical: 5 },
-  joinText: { color: colors.infoText, fontSize: 12, fontWeight: "700" },
-  cardFooter: { flexDirection: "row", gap: 8, alignItems: "center" },
-  noteBtn: {
-    alignSelf: "flex-start",
-    marginTop: 8,
-    borderWidth: 1,
-    borderColor: colors.primary,
-    borderRadius: radius.sm,
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-  },
-  noteBtnText: { color: colors.primaryDark, fontSize: 12, fontWeight: "700" },
-  reminderBtn: {
-    alignSelf: "flex-start",
-    marginTop: 8,
-    backgroundColor: colors.successLight,
-    borderRadius: radius.sm,
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-  },
-  reminderBtnDisabled: { backgroundColor: colors.surfaceMuted },
-  reminderText: { color: colors.successText, fontSize: 12, fontWeight: "700" },
-  reminderTextDisabled: { color: colors.textMuted },
-  chipRow: { flexDirection: "row", gap: 8, marginTop: 10 },
-  chip: {
-    flex: 1,
-    paddingVertical: 6,
-    borderRadius: 6,
-    alignItems: "center",
-    backgroundColor: colors.surfaceMuted,
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
-  chipActiveWaiting: { backgroundColor: colors.warningLight, borderColor: colors.warning },
-  chipActiveConfirmed: { backgroundColor: colors.successLight, borderColor: colors.success },
-  chipActiveNoShow: { backgroundColor: colors.dangerLight, borderColor: colors.danger },
-  chipText: { fontSize: 12, fontWeight: "600", color: colors.textSecondary },
-  chipTextActive: { color: colors.text },
-  suggestCard: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    backgroundColor: colors.surface,
-    borderRadius: radius.sm,
-    padding: radius.md,
-    marginBottom: 6,
-  },
-  suggestInfo: { flex: 1 },
-  addBtn: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
-    backgroundColor: colors.primary,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  addBtnText: { color: colors.white, fontSize: 20, fontWeight: "700", lineHeight: 22 },
-  addPatientBtn: {
-    backgroundColor: colors.primaryLight,
-    borderRadius: radius.sm,
-    paddingVertical: 10,
-    alignItems: "center",
-    marginTop: 8,
-  },
-  addPatientText: { color: colors.primaryDark, fontSize: 14, fontWeight: "700" },
+  suggestRow: { flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 8 },
 });

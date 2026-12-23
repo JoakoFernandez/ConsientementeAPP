@@ -62,4 +62,13 @@ describe("ExportToCSV with names", () => {
     const csv = await new ExportToCSV(repo).execute({ patientNames: { ana: 'Ana "La" Gómez' } });
     expect(csv.split("\n")[1].endsWith(',"Ana ""La"" Gómez",TRANSFER')).toBe(true);
   });
+
+  it("writes local dates and defuses formula-like text", async () => {
+    const evening = new Date(2026, 10, 3, 22, 30);
+    const repo = { findByDateRange: async () => [pay("1", "ana", 110000, evening, { notes: "=HYPERLINK(\"x\")" })] } as unknown as PaymentRepository;
+    const row = (await new ExportToCSV(repo).execute({ patientNames: { ana: "+Ana" } })).split("\n")[1];
+    expect(row).toContain(",2026-11-03 22:30,");
+    expect(row).toContain(`"'=HYPERLINK(""x"")"`);
+    expect(row).toContain(`"'+Ana"`);
+  });
 });

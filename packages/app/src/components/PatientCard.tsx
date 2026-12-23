@@ -1,65 +1,50 @@
 import React from "react";
-import { View, Text, TouchableOpacity, StyleSheet } from "react-native";
+import { View, Text, Pressable, StyleSheet } from "react-native";
 import { Patient } from "@consientemente/core";
 import { formatCurrency, getWeekDayLabel } from "../utils/formatters";
+import { displayIsMinor } from "../utils/birthdays";
 import { t } from "../i18n";
-import { colors, radius, cardShadow } from "../theme";
+import { colors } from "../theme";
+import { Badge } from "./ui/Badge";
+import { Icon } from "./ui/Icon";
 
 interface PatientCardProps {
   patient: Patient;
+  first?: boolean;
   onPress: (patient: Patient) => void;
 }
 
-export function PatientCard({ patient, onPress }: PatientCardProps) {
+/** One row of the patient list: name, regular schedule and fee. */
+export function PatientCard({ patient, first, onPress }: PatientCardProps) {
   const freqLabel =
-    patient.paymentFrequency === "PER_SESSION" ? t("patient.perSession") :
-    patient.paymentFrequency === "WEEKLY" ? t("patient.weekly") : t("patient.monthly");
+    patient.paymentFrequency === "PER_SESSION" ? t("patient.perSession") : patient.paymentFrequency === "WEEKLY" ? t("patient.weekly") : t("patient.monthly");
+  const schedule = patient.regularSchedules.map((s) => `${getWeekDayLabel(s.weekDay)} ${s.time}`).join(" · ");
   return (
-    <TouchableOpacity style={styles.card} onPress={() => onPress(patient)} activeOpacity={0.85}>
-      <View style={styles.header}>
-        <Text style={styles.name}>{patient.name}</Text>
-        <View style={[styles.ageBadge, patient.ageCategory === "MINOR" ? styles.minor : styles.adult]}>
-          <Text style={[styles.ageBadgeText, patient.ageCategory === "MINOR" ? styles.minorText : styles.adultText]}>
-            {patient.ageCategory === "MINOR" ? t("patient.minor") : t("patient.adult")}
-          </Text>
+    <Pressable
+      onPress={() => onPress(patient)}
+      accessibilityRole="button"
+      style={({ hovered }: any) => [styles.row, !first && styles.divider, hovered && styles.hover]}
+    >
+      <View style={styles.flex}>
+        <View style={styles.nameLine}>
+          <Text style={styles.name} numberOfLines={1}>{patient.name}</Text>
+          {displayIsMinor(patient) && <Badge tone="info" label={t("patient.minor")} />}
         </View>
+        <Text style={styles.meta} numberOfLines={1}>
+          {[schedule || t("calendar.noFixedSchedule"), `${freqLabel} ${formatCurrency(patient.paymentAmount)}`].join("  ·  ")}
+        </Text>
       </View>
-      <Text style={styles.dni}>{t("patient.dni")}: {patient.dni}</Text>
-      <Text style={styles.frequency}>
-        {freqLabel} - {formatCurrency(patient.paymentAmount)}
-      </Text>
-      {patient.regularSchedules.length > 0 && (
-        <View style={styles.scheduleList}>
-          {patient.regularSchedules.map((s, i) => (
-            <Text key={i} style={styles.schedule}>
-              {getWeekDayLabel(s.weekDay)} {s.time}
-            </Text>
-          ))}
-        </View>
-      )}
-    </TouchableOpacity>
+      <Icon name="chevron-right" size={18} color={colors.textMuted} />
+    </Pressable>
   );
 }
 
 const styles = StyleSheet.create({
-  card: {
-    backgroundColor: colors.surface,
-    borderRadius: radius.md,
-    padding: radius.lg,
-    marginHorizontal: radius.lg,
-    marginVertical: 4,
-    ...cardShadow,
-  },
-  header: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 6 },
-  name: { fontSize: 16, fontWeight: "700", color: colors.text },
-  ageBadge: { paddingHorizontal: 8, paddingVertical: 2, borderRadius: 6 },
-  minor: { backgroundColor: colors.infoLight },
-  adult: { backgroundColor: colors.surfaceMuted },
-  ageBadgeText: { fontSize: 11, fontWeight: "600" },
-  minorText: { color: colors.infoText },
-  adultText: { color: colors.textSecondary },
-  dni: { fontSize: 13, color: colors.textSecondary, marginBottom: 4 },
-  frequency: { fontSize: 13, color: colors.text, marginBottom: 2 },
-  scheduleList: { marginTop: 4 },
-  schedule: { fontSize: 12, color: colors.primary, fontWeight: "500" },
+  row: { flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 12, paddingHorizontal: 16 },
+  divider: { borderTopWidth: 1, borderTopColor: colors.border },
+  hover: { backgroundColor: colors.surfaceMuted },
+  flex: { flex: 1, minWidth: 0 },
+  nameLine: { flexDirection: "row", alignItems: "center", gap: 8 },
+  name: { fontSize: 15, fontWeight: "500", color: colors.text, flexShrink: 1 },
+  meta: { fontSize: 13, color: colors.textSecondary, marginTop: 2 },
 });

@@ -2,11 +2,12 @@ import React from "react";
 import { Platform, TouchableOpacity, View, StyleSheet } from "react-native";
 import { lockNow, vaultExists } from "../adapters/localStorage/vault";
 import { t } from "../i18n";
+import { colors } from "../theme";
 
 /** Padlock drawn with Views (no image asset); locks the encrypted data. Web only. */
 export function LockButton({ tintColor }: { tintColor?: string }) {
   if (Platform.OS !== "web" || !vaultExists()) return null;
-  const color = tintColor ?? "#FFFFFF";
+  const color = tintColor ?? colors.text;
   return (
     <TouchableOpacity
       onPress={() => lockNow()}

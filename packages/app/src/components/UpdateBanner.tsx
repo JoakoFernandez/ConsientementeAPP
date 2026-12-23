@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
-import { View, Text, TouchableOpacity, StyleSheet } from "react-native";
+import { View, Text, StyleSheet } from "react-native";
+import { Button } from "./ui/Button";
 import { t } from "../i18n";
 import { colors, radius } from "../theme";
 import { getDesktop } from "../utils/desktop";
@@ -24,16 +25,20 @@ export function UpdateBanner() {
   return (
     <View style={styles.banner}>
       <Text style={styles.text}>{t("update.ready", { version })}</Text>
-      <TouchableOpacity
-        style={styles.button}
-        disabled={installing}
-        onPress={() => {
+      <Button
+        size="sm"
+        label={t("update.restart")}
+        busy={installing}
+        onPress={async () => {
           setInstalling(true);
-          getDesktop()?.updates.install();
+          try {
+            await getDesktop()?.updates.install();
+          } finally {
+            // If the restart did not happen, let the professional try again.
+            setTimeout(() => setInstalling(false), 15000);
+          }
         }}
-      >
-        <Text style={styles.buttonText}>{installing ? t("update.installing") : t("update.restart")}</Text>
-      </TouchableOpacity>
+      />
     </View>
   );
 }
@@ -41,9 +46,8 @@ export function UpdateBanner() {
 const styles = StyleSheet.create({
   banner: {
     flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: radius.md,
-    backgroundColor: colors.infoLight, paddingHorizontal: radius.lg, paddingVertical: radius.sm,
+    backgroundColor: colors.infoLight, paddingHorizontal: 16, paddingVertical: 8,
+    borderBottomWidth: 1, borderBottomColor: colors.border,
   },
-  text: { flex: 1, minWidth: 200, color: colors.infoText, fontSize: 14, fontWeight: "600" },
-  button: { backgroundColor: colors.primary, borderRadius: radius.sm, paddingHorizontal: 14, paddingVertical: 8 },
-  buttonText: { color: colors.white, fontWeight: "700" },
+  text: { flex: 1, minWidth: 200, color: colors.infoText, fontSize: 14, fontWeight: "500" },
 });

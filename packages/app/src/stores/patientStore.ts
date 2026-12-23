@@ -21,28 +21,38 @@ interface PatientState {
   remove: (id: string) => Promise<void>;
 }
 
+// Only the latest load/search may replace the shared list (debounced search vs. focus reloads).
+let lastLoad = 0;
+const byName = (a: Patient, b: Patient) => a.name.localeCompare(b.name);
+
 export const usePatientStore = create<PatientState>((set) => ({
   patients: [],
   loading: false,
   load: async () => {
+    const token = ++lastLoad;
     set({ loading: true });
-    const patients = await listUseCase.execute();
-    set({ patients, loading: false });
+    try {
+      const patients = await listUseCase.execute();
+      if (token === lastLoad) set({ patients });
+    } finally {
+      if (token === lastLoad) set({ loading: false });
+    }
   },
   search: async (query: string) => {
-    const patients = await listUseCase.execute({ search: query });
-    set({ patients });
+    const token = ++lastLoad;
+    const patients = await listUseCase.execute(query.trim() ? { search: query } : undefined);
+    if (token === lastLoad) set({ patients, loading: false });
   },
   getById: async (id: string) => getUseCase.execute(id),
   create: async (input) => {
     const patient = await registerUseCase.execute(input);
-    set((state) => ({ patients: [...state.patients, patient] }));
+    set((state) => ({ patients: [...state.patients, patient].sort(byName) }));
     return patient;
   },
   update: async (input) => {
     const patient = await updateUseCase.execute(input);
     set((state) => ({
-      patients: state.patients.map((p) => (p.id === input.id ? patient : p)),
+      patients: state.patients.map((p) => (p.id === input.id ? patient : p)).filter((p) => p.isActive),
     }));
     return patient;
   },

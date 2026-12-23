@@ -4,6 +4,7 @@ import { findOverlaps } from "../../domain/services/overlaps";
 import { Session } from "../../domain/entities/Session";
 import { SessionRepository } from "../../domain/ports/SessionRepository";
 import { SessionStatus } from "../../domain/value-objects/SessionStatus";
+import { CancelReason } from "../../domain/value-objects/CancelReason";
 
 const at = (h: number, m = 0) => new Date(2026, 10, 12, h, m);
 function session(id: string, start: Date, duration = 50, status = SessionStatus.CONFIRMED): Session {
@@ -38,5 +39,29 @@ describe("RescheduleSession", () => {
     const r = repo([session("done", at(9), 50, SessionStatus.COMPLETED), session("x", at(9), 50, SessionStatus.CANCELLED)]);
     await expect(new RescheduleSession(r).execute("done", at(10))).rejects.toThrow("Only booked");
     await expect(new RescheduleSession(r).execute("x", at(10))).rejects.toThrow("Only booked");
+  });
+});
+
+describe("RescheduleSession regular-slot placeholder", () => {
+  function repo(initial: Session[]) {
+    const map = new Map(initial.map((s) => [s.id, s]));
+    const r = { findById: vi.fn(async (id: string) => map.get(id) ?? null), save: vi.fn(async (s: Session) => { map.set(s.id, s); }) } as unknown as SessionRepository;
+    return { r, map };
+  }
+
+  it("leaves a hidden placeholder at the old regular slot", async () => {
+    const { r, map } = repo([session("a", at(10))]);
+    await new RescheduleSession(r).execute("a", at(17), undefined, { keepRegularSlot: true });
+    const placeholder = [...map.values()].find((s) => s.id !== "a")!;
+    expect(map.size).toBe(2);
+    expect(placeholder).toMatchObject({ patientId: "p", date: at(10), status: SessionStatus.CANCELLED, cancelReason: CancelReason.RESCHEDULED });
+    expect(map.get("a")?.date).toEqual(at(17));
+  });
+
+  it("leaves nothing behind by default or when the time does not change", async () => {
+    const { r, map } = repo([session("a", at(10))]);
+    await new RescheduleSession(r).execute("a", at(17));
+    await new RescheduleSession(r).execute("a", at(17), 60, { keepRegularSlot: true });
+    expect(map.size).toBe(1);
   });
 });

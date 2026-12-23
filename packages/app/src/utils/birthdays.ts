@@ -1,4 +1,4 @@
-import { Patient, ageOn, birthdayInYear, nextBirthday, toDateKey } from "@consientemente/core";
+import { Patient, PatientAgeCategory, ageCategoryFor, ageOn, birthdayInYear, nextBirthday, toDateKey } from "@consientemente/core";
 import { isSameDay } from "./date";
 
 export interface BirthdayInfo {
@@ -15,6 +15,11 @@ function birthYear(p: Patient): number {
 /** Current age: from the birth date when known, otherwise the stored age. */
 export function displayAge(p: Patient): number {
   return (p.birthDate ? ageOn(p.birthDate, new Date()) : null) ?? p.age;
+}
+
+/** Minor/adult today. With a birth date it is derived (the stored category goes stale on the 18th birthday). */
+export function displayIsMinor(p: Patient): boolean {
+  return p.birthDate ? ageCategoryFor(displayAge(p)) === PatientAgeCategory.MINOR : p.ageCategory === PatientAgeCategory.MINOR;
 }
 
 export function birthdaysOn(date: Date, patients: Patient[]): BirthdayInfo[] {
@@ -44,9 +49,10 @@ export function upcomingBirthdays(patients: Patient[], from: Date, days = 7): Bi
   const end = new Date(start.getFullYear(), start.getMonth(), start.getDate() + days);
   return patients
     .filter((p) => p.isActive && p.birthDate)
-    .map((p) => {
-      const date = nextBirthday(p.birthDate!, start)!;
-      return { patient: p, date, turns: date.getFullYear() - birthYear(p) };
+    .flatMap((p) => {
+      // A malformed birth date (e.g. from an old backup) has no next birthday: skip it.
+      const date = nextBirthday(p.birthDate!, start);
+      return date ? [{ patient: p, date, turns: date.getFullYear() - birthYear(p) }] : [];
     })
     .filter((b) => b.date < end)
     .sort((a, b) => a.date.getTime() - b.date.getTime());

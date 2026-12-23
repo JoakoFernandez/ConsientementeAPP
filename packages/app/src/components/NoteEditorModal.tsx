@@ -1,11 +1,16 @@
 import React, { useEffect, useState } from "react";
-import { Modal, View, Text, TextInput, TouchableOpacity, StyleSheet, KeyboardAvoidingView, Platform, ScrollView } from "react-native";
+import { View, TextInput, StyleSheet } from "react-native";
 import { ClinicalNote, NoteTemplate } from "@consientemente/core";
 import { t } from "../i18n";
-import { askConfirm, showAlert } from "../utils/alert";
+import { askConfirm } from "../utils/alert";
+import { attempt } from "../utils/errors";
+import { toast } from "./ui/Toast";
 import { formatDate } from "../utils/date";
 import { useClinicalNoteStore } from "../stores/clinicalNoteStore";
-import { colors, radius, cardShadow } from "../theme";
+import { colors } from "../theme";
+import { ModalCard } from "./ui/ModalCard";
+import { FieldLabel, inputStyle } from "./ui/Field";
+import { Button } from "./ui/Button";
 
 const TEMPLATES = [NoteTemplate.FREE, NoteTemplate.FIRST_INTERVIEW, NoteTemplate.PROGRESS_SOAP, NoteTemplate.CLOSING];
 
@@ -29,114 +34,87 @@ export function NoteEditorModal({ visible, patientId, patientName, note, session
   const { save, remove } = useClinicalNoteStore();
   const [template, setTemplate] = useState(NoteTemplate.PROGRESS_SOAP);
   const [content, setContent] = useState("");
-  const [saving, setSaving] = useState(false);
+  const initial = note?.content ?? templateBody(note?.template ?? NoteTemplate.PROGRESS_SOAP);
 
   useEffect(() => {
     if (!visible) return;
     setTemplate(note?.template ?? NoteTemplate.PROGRESS_SOAP);
-    setContent(note?.content ?? templateBody(NoteTemplate.PROGRESS_SOAP));
+    setContent(initial);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [visible]);
 
   async function chooseTemplate(next: NoteTemplate) {
     const untouched = content.trim() === "" || content === templateBody(template);
-    if (!untouched && !(await askConfirm(t("notes.template"), t("notes.replaceTemplate"), t("common.confirm"), t("common.cancel")))) return;
+    if (!untouched && !(await askConfirm(t("notes.template"), t("notes.replaceTemplate")))) return;
     setTemplate(next);
     setContent(templateBody(next));
   }
 
+  // Closing must not throw away a note that was being written.
+  async function requestClose() {
+    if (content !== initial && content.trim() !== "" && !(await askConfirm(t("notes.discardTitle"), t("notes.discardConfirm"), t("notes.discard"), t("notes.keepEditing"), true))) return;
+    onClose();
+  }
+
   async function handleSave() {
     // A template with only its headings counts as empty.
-    if (!content.trim() || content === templateBody(template)) return showAlert(t("common.error"), t("notes.empty"));
-    setSaving(true);
-    try {
-      await save({ id: note?.id, patientId, sessionId: note?.sessionId ?? sessionId ?? null, date: note?.date ?? date, template, content });
-      onSaved?.();
-      onClose();
-    } catch (e: any) {
-      showAlert(t("common.error"), e?.message || String(e));
-    } finally {
-      setSaving(false);
-    }
+    if (!content.trim() || content === templateBody(template)) return toast(t("notes.empty"), { kind: "error" });
+    const saved = await attempt(
+      () => save({ id: note?.id, patientId, sessionId: note?.sessionId ?? sessionId ?? null, date: note?.date ?? date, template, content }),
+      t("feedback.noteSaved")
+    );
+    if (saved === undefined) return;
+    onSaved?.();
+    onClose();
   }
 
   async function handleDelete() {
-    if (!note || !(await askConfirm(t("common.delete"), t("notes.deleteConfirm"), t("common.delete"), t("common.cancel")))) return;
-    await remove(note.id);
+    if (!note || !(await askConfirm(t("common.delete"), t("notes.deleteConfirm"), t("common.delete"), t("common.cancel"), true))) return;
+    await attempt(() => remove(note.id), t("feedback.noteDeleted"));
     onSaved?.();
     onClose();
   }
 
   return (
-    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
-      <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={styles.overlay}>
-        <View style={styles.card}>
-          <ScrollView>
-            <Text style={styles.title}>{note ? t("notes.edit") : t("notes.new")}</Text>
-            <Text style={styles.subtitle}>
-              {patientName} · {formatDate(note?.date ?? date)}
-            </Text>
-            <Text style={styles.label}>{t("notes.template")}</Text>
-            <View style={styles.chipRow}>
-              {TEMPLATES.map((tpl) => (
-                <TouchableOpacity key={tpl} style={[styles.chip, template === tpl && styles.chipActive]} onPress={() => chooseTemplate(tpl)}>
-                  <Text style={[styles.chipText, template === tpl && styles.chipTextActive]}>{t(`notes.template${tpl}`)}</Text>
-                </TouchableOpacity>
-              ))}
-            </View>
-            <TextInput
-              style={styles.editor}
-              value={content}
-              onChangeText={setContent}
-              multiline
-              placeholder={t("notes.placeholder")}
-              placeholderTextColor={colors.textMuted}
-              testID="note-editor"
-            />
-            <View style={styles.btnRow}>
-              {note && (
-                <TouchableOpacity style={[styles.btn, styles.deleteBtn]} onPress={handleDelete}>
-                  <Text style={styles.deleteText}>{t("common.delete")}</Text>
-                </TouchableOpacity>
-              )}
-              <TouchableOpacity style={[styles.btn, styles.cancelBtn]} onPress={onClose}>
-                <Text style={styles.cancelText}>{t("common.cancel")}</Text>
-              </TouchableOpacity>
-              <TouchableOpacity style={[styles.btn, styles.saveBtn, saving && { opacity: 0.6 }]} onPress={handleSave} disabled={saving}>
-                <Text style={styles.saveText}>{t("common.save")}</Text>
-              </TouchableOpacity>
-            </View>
-          </ScrollView>
+    <ModalCard
+      visible={visible}
+      width={640}
+      title={note ? t("notes.edit") : t("notes.new")}
+      subtitle={`${patientName} · ${formatDate(note?.date ?? date)}`}
+      onClose={requestClose}
+      footer={
+        <>
+          {note && <Button variant="ghost" icon="trash-2" label={t("common.delete")} onPress={handleDelete} style={styles.delete} />}
+          <Button variant="secondary" label={t("common.cancel")} onPress={requestClose} />
+          <Button label={t("common.save")} onPress={handleSave} testID="note-save" />
+        </>
+      }
+    >
+      <View style={styles.group}>
+        <FieldLabel>{t("notes.template")}</FieldLabel>
+        <View style={styles.chips}>
+          {TEMPLATES.map((tpl) => (
+            <Button key={tpl} size="sm" variant={template === tpl ? "primary" : "secondary"} label={t(`notes.template${tpl}`)} onPress={() => chooseTemplate(tpl)} />
+          ))}
         </View>
-      </KeyboardAvoidingView>
-    </Modal>
+      </View>
+      <TextInput
+        style={[inputStyle, styles.editor]}
+        value={content}
+        onChangeText={setContent}
+        multiline
+        placeholder={t("notes.placeholder")}
+        placeholderTextColor={colors.textMuted}
+        accessibilityLabel={t("notes.placeholder")}
+        testID="note-editor"
+      />
+    </ModalCard>
   );
 }
 
 const styles = StyleSheet.create({
-  overlay: { flex: 1, backgroundColor: "rgba(62,54,46,0.45)", justifyContent: "center", padding: radius.lg },
-  card: {
-    backgroundColor: colors.surface, borderRadius: radius.lg, padding: radius.lg, maxHeight: "92%",
-    width: "100%", maxWidth: 720, alignSelf: "center", ...cardShadow,
-  },
-  title: { fontSize: 18, fontWeight: "700", color: colors.text },
-  subtitle: { fontSize: 13, color: colors.textSecondary, marginTop: 2, marginBottom: 8 },
-  label: { fontSize: 13, fontWeight: "600", color: colors.textSecondary, marginBottom: 6, marginTop: 6 },
-  chipRow: { flexDirection: "row", flexWrap: "wrap", gap: 6, marginBottom: 10 },
-  chip: { paddingHorizontal: 10, paddingVertical: 6, borderRadius: radius.sm, backgroundColor: colors.surfaceMuted },
-  chipActive: { backgroundColor: colors.primary },
-  chipText: { fontSize: 13, color: colors.textSecondary, fontWeight: "600" },
-  chipTextActive: { color: colors.white },
-  editor: {
-    minHeight: 280, backgroundColor: colors.surfaceSoft, borderRadius: radius.sm, borderWidth: 1, borderColor: colors.border,
-    padding: 12, fontSize: 15, lineHeight: 22, color: colors.text, textAlignVertical: "top",
-  },
-  btnRow: { flexDirection: "row", gap: 10, marginTop: 14 },
-  btn: { flex: 1, paddingVertical: 12, borderRadius: radius.md, alignItems: "center" },
-  deleteBtn: { backgroundColor: colors.dangerLight },
-  deleteText: { color: colors.dangerText, fontWeight: "700" },
-  cancelBtn: { backgroundColor: colors.surfaceMuted },
-  cancelText: { color: colors.textSecondary, fontWeight: "600" },
-  saveBtn: { backgroundColor: colors.primary },
-  saveText: { color: colors.white, fontWeight: "700" },
+  group: { gap: 6 },
+  chips: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
+  editor: { minHeight: 280, textAlignVertical: "top", lineHeight: 22 },
+  delete: { marginRight: "auto" },
 });

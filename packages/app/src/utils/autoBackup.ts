@@ -20,7 +20,9 @@ async function writeSnapshot(suffix: string): Promise<string> {
   if (!desktop) throw new Error("NOT_DESKTOP");
   const name = `${DAILY_PREFIX}${suffix}${SNAPSHOT_EXTENSION}`;
   await desktop.backups.write(name, await exportVaultSnapshot());
-  useSettingsStore.getState().setLastBackupAt(new Date().toISOString());
+  const now = new Date().toISOString();
+  useSettingsStore.getState().setLastBackupAt(now);
+  useSettingsStore.getState().setLastAutoBackupAt(now);
   return name;
 }
 
@@ -32,7 +34,8 @@ export async function backupNow(): Promise<string> {
 /** Runs the daily backup if none was written today. Never throws (logs instead). */
 export async function runAutoBackupIfDue(): Promise<void> {
   if (!getDesktop() || !vaultExists()) return;
-  const last = useSettingsStore.getState().lastBackupAt;
+  // Its own date: a manual password-protected export must not skip the day's automatic snapshot.
+  const last = useSettingsStore.getState().lastAutoBackupAt;
   if (last && toDateKey(new Date(last)) === toDateKey(new Date())) return;
   try {
     await backupNow();
@@ -60,5 +63,5 @@ export async function backupBeforeQuit(): Promise<void> {
 export async function restoreSnapshot(fileText: string): Promise<void> {
   const snapshot = parseVaultSnapshot(fileText);
   if (getDesktop() && vaultExists()) await writeSnapshot(`before-restore-${stamp(new Date())}`);
-  importVaultSnapshot(snapshot);
+  await importVaultSnapshot(snapshot);
 }

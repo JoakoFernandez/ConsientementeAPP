@@ -1,7 +1,9 @@
+import { Payment } from "../../domain/entities/Payment";
+import { Session } from "../../domain/entities/Session";
 import { PaymentRepository } from "../../domain/ports/PaymentRepository";
 import { SessionRepository } from "../../domain/ports/SessionRepository";
-import { PaymentStatus } from "../../domain/value-objects/PaymentStatus";
 import { SessionStatus } from "../../domain/value-objects/SessionStatus";
+import { collectedBetween } from "../../domain/services/collected";
 
 export class GetDashboardData {
   constructor(
@@ -9,24 +11,22 @@ export class GetDashboardData {
     private readonly sessionRepo: SessionRepository,
   ) {}
 
-  async execute(): Promise<DashboardData> {
-    const now = new Date();
+  async execute(now: Date = new Date()): Promise<DashboardData> {
     const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-    const todayEnd = new Date(todayStart.getTime() + 86400000);
+    const todayEnd = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
 
-    const todaySessions = (await this.sessionRepo.findByDateRange(todayStart, todayEnd)).filter(
-      (s) => s.status !== SessionStatus.CANCELLED,
-    );
+    const todaySessions = (await this.sessionRepo.findByDateRange(todayStart, todayEnd))
+      .filter((s) => s.status !== SessionStatus.CANCELLED)
+      .sort((a, b) => a.date.getTime() - b.date.getTime());
     const pendingPayments = await this.paymentRepo.findPending();
 
-    const todayPayments = await this.paymentRepo.findByDateRange(todayStart, todayEnd);
-    const totalCollectedToday = todayPayments
-      .filter((p) => p.status === PaymentStatus.PAID)
-      .reduce((sum, p) => sum + p.amount, 0);
+    // Counted by when the money came in, like the financial report: paying an older charge today counts today.
+    const totalCollectedToday = collectedBetween(await this.paymentRepo.findAll(), todayStart, todayEnd);
 
     return {
       todaySessionsCount: todaySessions.length,
       pendingPaymentsCount: pendingPayments.length,
+      pendingTotal: pendingPayments.reduce((sum, p) => sum + p.amount, 0),
       totalCollectedToday,
       todaySessions,
       pendingPayments,
@@ -37,7 +37,8 @@ export class GetDashboardData {
 export interface DashboardData {
   todaySessionsCount: number;
   pendingPaymentsCount: number;
+  pendingTotal: number;
   totalCollectedToday: number;
-  todaySessions: any[];
-  pendingPayments: any[];
+  todaySessions: Session[];
+  pendingPayments: Payment[];
 }

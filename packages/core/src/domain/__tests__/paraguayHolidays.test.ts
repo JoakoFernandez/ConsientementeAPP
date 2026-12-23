@@ -29,10 +29,11 @@ describe("getParaguayHolidays", () => {
   });
 
   it("uses law dates for a year without known decrees", () => {
-    const keys = getParaguayHolidays(2027).map((h) => h.dateKey);
-    expect(keys).toContain("2027-03-01");
-    expect(keys).toContain("2027-06-20");
-    expect(keys).toContain("2027-09-29");
+    // Far enough ahead that no decree will have been added for it.
+    const keys = getParaguayHolidays(2099).map((h) => h.dateKey);
+    expect(keys).toContain("2099-03-01");
+    expect(keys).toContain("2099-06-20");
+    expect(keys).toContain("2099-09-29");
   });
 
   it("includes both independence days and no Carnival", () => {

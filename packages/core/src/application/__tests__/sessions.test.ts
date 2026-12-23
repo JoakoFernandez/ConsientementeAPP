@@ -1,6 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { ScheduleSession } from "../sessions/ScheduleSession";
-import { CompleteSession } from "../sessions/CompleteSession";
 import { CancelSession } from "../sessions/CancelSession";
 import { SetSessionStatus } from "../sessions/SetSessionStatus";
 import { GetSessionsByDateRange } from "../sessions/GetSessionsByDateRange";
@@ -74,32 +73,6 @@ describe("ScheduleSession", () => {
     });
 
     expect(session.notes).toBe("Sesión de seguimiento");
-  });
-});
-
-describe("CompleteSession", () => {
-  it("marks a session as completed", async () => {
-    const repo = createMockRepo();
-    const schedule = new ScheduleSession(repo);
-    const complete = new CompleteSession(repo);
-
-    const created = await schedule.execute({
-      patientId: "patient-1",
-      date: new Date(),
-      duration: 50,
-    });
-
-    await complete.execute(created.id);
-
-    const updated = await repo.findById(created.id);
-    expect(updated!.status).toBe(SessionStatus.COMPLETED);
-  });
-
-  it("throws when session not found", async () => {
-    const repo = createMockRepo();
-    const complete = new CompleteSession(repo);
-
-    await expect(complete.execute("nonexistent")).rejects.toThrow("Session not found");
   });
 });
 

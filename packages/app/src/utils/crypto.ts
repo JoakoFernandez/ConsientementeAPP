@@ -7,6 +7,24 @@ export const ENCRYPTED_FORMAT = "consientemente-backup-encrypted";
 const VERSION = 1;
 export const PBKDF2_ITERATIONS = 310_000;
 const ITERATIONS = PBKDF2_ITERATIONS;
+// Work factor and sizes are read from files: refuse values that would hang the app (huge counts)
+// or that no file written by this app has (weak counts, odd salt/IV lengths).
+const MIN_ITERATIONS = 100_000;
+const MAX_ITERATIONS = 5_000_000;
+
+export function isSaneKdf(iterations: unknown, salt: string, iv: string): boolean {
+  try {
+    return (
+      Number.isInteger(iterations) &&
+      (iterations as number) >= MIN_ITERATIONS &&
+      (iterations as number) <= MAX_ITERATIONS &&
+      fromBase64(salt).length === 16 &&
+      fromBase64(iv).length === 12
+    );
+  } catch {
+    return false;
+  }
+}
 
 interface EncryptedFile {
   format: typeof ENCRYPTED_FORMAT;
@@ -59,8 +77,8 @@ function additionalData(format: string, version: number, iterations: number): Ui
 }
 
 export async function encryptText(plain: string, password: string): Promise<string> {
-  const salt = crypto.getRandomValues(new Uint8Array(16));
-  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const salt = randomBytes(16);
+  const iv = randomBytes(12);
   const key = await deriveKey(password, salt, ITERATIONS);
   const cipher = await crypto.subtle.encrypt(
     { name: "AES-GCM", iv, additionalData: additionalData(ENCRYPTED_FORMAT, VERSION, ITERATIONS) },
@@ -88,6 +106,7 @@ export async function decryptText(fileText: string, password: string): Promise<s
   if (file?.format !== ENCRYPTED_FORMAT || file.version !== VERSION || !file.kdf?.salt || !file.cipher?.iv) {
     throw new Error("NOT_A_BACKUP");
   }
+  if (!isSaneKdf(file.kdf.iterations, file.kdf.salt, file.cipher.iv)) throw new Error("NOT_A_BACKUP");
   try {
     const key = await deriveKey(password, fromBase64(file.kdf.salt), file.kdf.iterations);
     const plain = await crypto.subtle.decrypt(

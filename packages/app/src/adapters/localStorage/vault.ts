@@ -12,7 +12,7 @@
 
 import { BACKUP_TABLES } from "@consientemente/core";
 import escrowConfigJson from "../../config/escrowPublicKey.json";
-import { PBKDF2_ITERATIONS, deriveKey, fromBase64, randomBytes, toBase64 } from "../../utils/crypto";
+import { PBKDF2_ITERATIONS, deriveKey, fromBase64, isSaneKdf, randomBytes, toBase64 } from "../../utils/crypto";
 
 const LEGACY_PREFIX = "consientemente_";
 const ENC_PREFIX = "consientemente_enc_";
@@ -60,6 +60,15 @@ const escrowConfig = escrowConfigJson as unknown as EscrowConfig | null;
 let dek: CryptoKey | null = null;
 const cache = new Map<string, unknown[]>();
 const pending = new Map<string, Promise<void>>();
+/** Tables whose last encrypted write failed (e.g. browser storage full), until the next flush reports it. */
+const failed = new Set<string>();
+const failureListeners = new Set<(table: string) => void>();
+
+/** Called when an encrypted write fails, so the UI can tell the user the change was not saved. */
+export function onPersistError(listener: (table: string) => void): () => void {
+  failureListeners.add(listener);
+  return () => failureListeners.delete(listener);
+}
 
 // ---------- metadata ----------
 
@@ -131,6 +140,7 @@ async function wrapWithSecret(key: CryptoKey, secret: string): Promise<SecretWra
 
 /** Returns the DEK, or null if the secret is wrong (GCM authentication fails). */
 async function unwrapWithSecret(wrap: SecretWrap, secret: string): Promise<CryptoKey | null> {
+  if (!isSaneKdf(wrap.iterations, wrap.salt, wrap.iv)) return null;
   try {
     const kek = await deriveKey(secret, fromBase64(wrap.salt), wrap.iterations, ["wrapKey", "unwrapKey"]);
     return await crypto.subtle.unwrapKey(
@@ -184,9 +194,10 @@ async function loadAllTables(key: CryptoKey): Promise<void> {
   }
 }
 
-async function persist(table: string, rows: unknown[]): Promise<void> {
-  if (!dek) return;
-  const sealed = await seal(dek, JSON.stringify(rows), aad(table));
+async function persist(key: CryptoKey, table: string, rows: unknown[]): Promise<void> {
+  const sealed = await seal(key, JSON.stringify(rows), aad(table));
+  // The vault was locked or replaced (snapshot restore) while encrypting: drop the old-key write.
+  if (dek !== key) return;
   localStorage.setItem(ENC_PREFIX + table, JSON.stringify(sealed));
 }
 
@@ -196,23 +207,42 @@ export function readTable(table: string): unknown[] {
 
 export function writeTable(table: string, rows: unknown[]): void {
   if (!dek) return;
+  const key = dek;
   const snapshot = rows.slice();
   cache.set(table, snapshot);
   const previous = pending.get(table) ?? Promise.resolve();
-  const next = previous.then(() => persist(table, snapshot)).catch((e) => console.error("vault persist failed:", table, e));
+  const next = previous
+    .then(() => persist(key, table, snapshot))
+    .then(() => {
+      failed.delete(table);
+    })
+    .catch((e) => {
+      console.error("vault persist failed:", table, e);
+      failed.add(table);
+      failureListeners.forEach((listener) => listener(table));
+    });
   pending.set(table, next);
 }
 
-/** Waits until every queued write is encrypted and stored. */
+/**
+ * Waits until every queued write, including ones queued meanwhile, is encrypted and stored.
+ * Throws "PERSIST_FAILED" if a table could not be stored (its latest changes are only in memory).
+ */
 export async function flush(): Promise<void> {
-  await Promise.all([...pending.values()]);
+  let waiting: Promise<void>[];
+  do {
+    waiting = [...pending.values()];
+    await Promise.all(waiting);
+  } while ([...pending.values()].some((p) => !waiting.includes(p)));
+  if (failed.size > 0) throw new Error("PERSIST_FAILED");
 }
 
 // ---------- lifecycle ----------
 
 async function startSession(key: CryptoKey): Promise<void> {
-  dek = key;
   await loadAllTables(key);
+  // Only count as unlocked once every table could be read.
+  dek = key;
 }
 
 /** Creates the vault, migrates any plain-text tables into it and returns the recovery code. */
@@ -235,7 +265,7 @@ export async function createVault(password: string): Promise<string> {
   for (const table of legacyTables()) {
     const rows = JSON.parse(localStorage.getItem(LEGACY_PREFIX + table)!);
     cache.set(table, rows);
-    await persist(table, rows);
+    await persist(key, table, rows);
   }
   writeMeta(meta);
   // Only remove the plain text once the encrypted copies and the metadata are stored.
@@ -361,24 +391,40 @@ export function parseVaultSnapshot(text: string): VaultSnapshot {
     isSealed(m.password) &&
     isSealed(m.recovery) &&
     isSealed(m.check) &&
+    isSaneKdf(m.password.iterations, m.password.salt, m.password.iv) &&
+    isSaneKdf(m.recovery.iterations, m.recovery.salt, m.recovery.iv) &&
     s.tables && typeof s.tables === "object" &&
     Object.entries(s.tables).every(([name, v]) => /^\w+$/.test(name) && isSealed(v));
   if (!valid) throw new Error("NOT_A_SNAPSHOT");
   return s as VaultSnapshot;
 }
 
-/** Replaces the whole stored vault with the snapshot. Reload the page afterwards to unlock it. */
-export function importVaultSnapshot(snapshot: VaultSnapshot): void {
-  const old: string[] = [];
-  for (let i = 0; i < localStorage.length; i++) {
-    const name = localStorage.key(i);
-    if (name?.startsWith(ENC_PREFIX)) old.push(name);
-  }
-  old.forEach((name) => localStorage.removeItem(name));
-  for (const [table, sealed] of Object.entries(snapshot.tables)) localStorage.setItem(ENC_PREFIX + table, JSON.stringify(sealed));
-  writeMeta(snapshot.meta);
+/**
+ * Replaces the whole stored vault with the snapshot. Reload the page afterwards to unlock it.
+ * All-or-nothing: if storing fails part-way (storage full), the previous vault is put back.
+ */
+export async function importVaultSnapshot(snapshot: VaultSnapshot): Promise<void> {
+  await flush().catch(() => undefined);
+  // From here on no write with the current key may land (see persist).
   dek = null;
   cache.clear();
+  const previous = new Map<string, string>();
+  for (let i = 0; i < localStorage.length; i++) {
+    const name = localStorage.key(i);
+    if (name === VAULT_KEY || name?.startsWith(ENC_PREFIX)) previous.set(name, localStorage.getItem(name)!);
+  }
+  try {
+    for (const name of previous.keys()) if (name !== VAULT_KEY) localStorage.removeItem(name);
+    for (const [table, sealed] of Object.entries(snapshot.tables)) localStorage.setItem(ENC_PREFIX + table, JSON.stringify(sealed));
+    writeMeta(snapshot.meta);
+  } catch (e) {
+    for (let i = localStorage.length - 1; i >= 0; i--) {
+      const name = localStorage.key(i);
+      if (name?.startsWith(ENC_PREFIX)) localStorage.removeItem(name);
+    }
+    previous.forEach((value, name) => localStorage.setItem(name, value));
+    throw e;
+  }
 }
 
 // Development builds only: lets browser tests read decrypted tables (never in production exports).
@@ -388,7 +434,7 @@ if (typeof __DEV__ !== "undefined" && __DEV__ && typeof window !== "undefined") 
 
 /** Writes pending data and reloads the page, which wipes the key and all decrypted data. */
 export async function lockNow(): Promise<void> {
-  await flush();
+  await flush().catch(() => undefined);
   dek = null;
   cache.clear();
   if (typeof window !== "undefined") window.location.reload();

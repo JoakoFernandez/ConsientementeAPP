@@ -1,7 +1,10 @@
 import React, { useEffect, useRef, useState } from "react";
-import { View, Text, TextInput, TouchableOpacity, StyleSheet, ScrollView, Platform, ActivityIndicator } from "react-native";
+import { View, Text, TextInput, StyleSheet, ScrollView, Platform } from "react-native";
 import { t } from "../i18n";
-import { colors, radius, cardShadow } from "../theme";
+import { colors, radius, type, floatingShadow } from "../theme";
+import { Button } from "./ui/Button";
+import { Checkbox } from "./ui/Checkbox";
+import { Spinner } from "./ui/Spinner";
 import { useSettingsStore } from "../stores/settingsStore";
 import { backupBeforeQuit, restoreSnapshot, runAutoBackupIfDue } from "../utils/autoBackup";
 import { pickBackupFile } from "../utils/backup";
@@ -64,7 +67,7 @@ export function VaultGate({ children }: { children: React.ReactNode }) {
   return (
     <ScrollView style={styles.container} contentContainerStyle={styles.content}>
       <View style={styles.card}>
-        {state === "loading" && <ActivityIndicator size="large" color={colors.primary} />}
+        {state === "loading" && <Spinner size="large" />}
         {state === "unsupported" && <Text style={styles.text}>{t("vault.notSupported")}</Text>}
         {state === "setup" && (
           <SetupForm
@@ -84,11 +87,7 @@ export function VaultGate({ children }: { children: React.ReactNode }) {
 // ---------- shared bits ----------
 
 function Logo() {
-  return (
-    <View style={styles.logo}>
-      <Text style={styles.logoText}>C</Text>
-    </View>
-  );
+  return <Text style={styles.wordmark}>Consientemente</Text>;
 }
 
 interface PasswordFieldProps {
@@ -122,19 +121,11 @@ function PasswordField({ label, value, onChange, onSubmit, isNew, testID }: Pass
 }
 
 function PrimaryButton({ label, onPress, disabled }: { label: string; onPress: () => void; disabled?: boolean }) {
-  return (
-    <TouchableOpacity style={[styles.primaryBtn, disabled && styles.disabled]} onPress={onPress} disabled={disabled} activeOpacity={0.85}>
-      <Text style={styles.primaryText}>{label}</Text>
-    </TouchableOpacity>
-  );
+  return <Button label={label} onPress={onPress} disabled={disabled} style={styles.primaryBtn} />;
 }
 
-function LinkButton({ label, onPress }: { label: string; onPress: () => void }) {
-  return (
-    <TouchableOpacity onPress={onPress} style={styles.linkBtn}>
-      <Text style={styles.linkText}>{label}</Text>
-    </TouchableOpacity>
-  );
+function LinkButton({ label, onPress, icon }: { label: string; onPress: () => void; icon?: "download" }) {
+  return <Button variant="ghost" size="sm" icon={icon} label={label} onPress={onPress} style={styles.linkBtn} />;
 }
 
 function validateNewPassword(pw: string, confirm: string): string | null {
@@ -209,10 +200,9 @@ function RecoveryCodeNotice({ code, onDone }: { code: string; onDone: () => void
         {code}
       </Text>
       <LinkButton label={t("vault.print")} onPress={print} />
-      <TouchableOpacity style={styles.checkRow} onPress={() => setSaved((v) => !v)} testID="recovery-saved">
-        <View style={[styles.checkbox, saved && styles.checkboxOn]}>{saved && <Text style={styles.checkMark}>✓</Text>}</View>
-        <Text style={styles.text}>{t("vault.savedIt")}</Text>
-      </TouchableOpacity>
+      <View style={styles.checkRow}>
+        <Checkbox label={t("vault.savedIt")} value={saved} onChange={setSaved} testID="recovery-saved" />
+      </View>
       <PrimaryButton label={t("vault.continue")} onPress={onDone} disabled={!saved} />
     </>
   );
@@ -335,7 +325,7 @@ function UnlockForm({ onUnlocked }: { onUnlocked: () => void }) {
           {escrowAvailable() ? (
             <>
               <Text style={styles.text}>{t("vault.supportText")}</Text>
-              <LinkButton label={`⬇ ${t("vault.downloadRequest")}`} onPress={downloadRequest} />
+              <LinkButton icon="download" label={t("vault.downloadRequest")} onPress={downloadRequest} />
               <Text style={styles.label}>{t("vault.supportKey")}</Text>
               <TextInput
                 style={[styles.input, styles.codeInput]}
@@ -419,44 +409,36 @@ function AutoLock() {
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.background },
-  content: { flexGrow: 1, justifyContent: "center", padding: radius.lg },
+  content: { flexGrow: 1, justifyContent: "center", padding: 16 },
   card: {
     width: "100%",
-    maxWidth: 460,
+    maxWidth: 420,
     alignSelf: "center",
     backgroundColor: colors.surface,
-    borderRadius: radius.lg,
-    padding: radius.xl,
-    ...cardShadow,
+    borderRadius: radius.xl,
+    padding: 28,
+    borderWidth: 1,
+    borderColor: colors.border,
+    ...floatingShadow,
   },
-  logo: {
-    width: 64, height: 64, borderRadius: 32, backgroundColor: colors.primary, alignSelf: "center",
-    justifyContent: "center", alignItems: "center", marginBottom: radius.md,
-  },
-  logoText: { color: colors.white, fontSize: 30, fontWeight: "800" },
-  title: { fontSize: 20, fontWeight: "700", color: colors.text, textAlign: "center", marginBottom: 8 },
-  subtitle: { fontSize: 16, fontWeight: "700", color: colors.text, marginTop: 4, marginBottom: 4 },
+  wordmark: { fontSize: 15, fontWeight: "600", color: colors.primaryDark, letterSpacing: 0.2, marginBottom: 20 },
+  title: { ...type.title, fontSize: 20, color: colors.text, marginBottom: 6 },
+  subtitle: { fontSize: 16, fontWeight: "600", color: colors.text, marginTop: 4, marginBottom: 4 },
   text: { fontSize: 14, color: colors.textSecondary, lineHeight: 20, flexShrink: 1 },
-  note: { fontSize: 13, color: colors.infoText, backgroundColor: colors.infoLight, borderRadius: radius.sm, padding: 8, marginTop: 8 },
-  label: { fontSize: 13, fontWeight: "600", color: colors.textSecondary, marginTop: 12, marginBottom: 4 },
+  note: { fontSize: 13, color: colors.infoText, backgroundColor: colors.infoLight, borderRadius: radius.md, padding: 10, marginTop: 10 },
+  label: { fontSize: 13, fontWeight: "500", color: colors.textSecondary, marginTop: 14, marginBottom: 5 },
   input: {
-    backgroundColor: colors.surfaceSoft, borderRadius: radius.sm, paddingHorizontal: 14, paddingVertical: 12,
-    fontSize: 15, borderWidth: 1, borderColor: colors.border, color: colors.text,
+    backgroundColor: colors.surfaceSoft, borderRadius: radius.md, paddingHorizontal: 12, paddingVertical: 10,
+    fontSize: 15, borderWidth: 1, borderColor: colors.borderStrong, color: colors.text,
   },
   codeInput: { fontFamily: Platform.OS === "web" ? "monospace" : undefined, letterSpacing: 1 },
   code: {
-    fontSize: 22, fontWeight: "700", letterSpacing: 2, textAlign: "center", color: colors.text, marginVertical: 16,
-    paddingVertical: 14, backgroundColor: colors.warningLight, borderRadius: radius.sm,
+    fontSize: 20, fontWeight: "600", letterSpacing: 2, textAlign: "center", color: colors.text, marginVertical: 16,
+    paddingVertical: 14, backgroundColor: colors.warningLight, borderRadius: radius.md,
     fontFamily: Platform.OS === "web" ? "monospace" : undefined,
   },
-  error: { color: colors.dangerText, fontSize: 13, fontWeight: "600", marginTop: 10 },
-  primaryBtn: { backgroundColor: colors.primary, borderRadius: radius.md, paddingVertical: 14, alignItems: "center", marginTop: 16 },
-  primaryText: { color: colors.white, fontSize: 15, fontWeight: "700" },
-  disabled: { opacity: 0.55 },
-  linkBtn: { alignSelf: "center", paddingVertical: 10 },
-  linkText: { color: colors.primaryDark, fontSize: 14, fontWeight: "600" },
-  checkRow: { flexDirection: "row", alignItems: "center", gap: 10, marginTop: 8 },
-  checkbox: { width: 22, height: 22, borderRadius: 4, borderWidth: 2, borderColor: colors.primary, alignItems: "center", justifyContent: "center" },
-  checkboxOn: { backgroundColor: colors.primary },
-  checkMark: { color: colors.white, fontWeight: "800", fontSize: 14, lineHeight: 16 },
+  error: { color: colors.dangerText, fontSize: 13, marginTop: 10 },
+  primaryBtn: { marginTop: 18, minHeight: 44 },
+  linkBtn: { alignSelf: "flex-start", marginTop: 6, marginLeft: -10 },
+  checkRow: { marginTop: 8 },
 });

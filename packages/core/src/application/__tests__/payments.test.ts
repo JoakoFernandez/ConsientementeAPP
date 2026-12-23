@@ -302,7 +302,7 @@ describe("GetDashboardData", () => {
       { id: "pay1", patientId: "p1", sessionId: null, amount: 100000, date: today, frequency: PaymentFrequency.PER_SESSION, status: PaymentStatus.PENDING, invoiceStatus: InvoiceStatus.PENDING, method: null, receiptNumber: null, notes: "", periodStart: null, periodEnd: null, paidAt: null, createdAt: new Date(), updatedAt: new Date() },
     ]);
 
-    vi.mocked(paymentRepo.findByDateRange).mockResolvedValue([
+    vi.mocked(paymentRepo.findAll).mockResolvedValue([
       { id: "pay2", patientId: "p1", sessionId: null, amount: 50000, date: today, frequency: PaymentFrequency.PER_SESSION, status: PaymentStatus.PAID, invoiceStatus: InvoiceStatus.PENDING, method: null, receiptNumber: null, notes: "", periodStart: null, periodEnd: null, paidAt: new Date(), createdAt: new Date(), updatedAt: new Date() },
     ]);
 
@@ -312,6 +312,21 @@ describe("GetDashboardData", () => {
     expect(data.todaySessionsCount).toBe(1);
     expect(data.pendingPaymentsCount).toBe(1);
     expect(data.totalCollectedToday).toBe(50000);
+    expect(data.pendingTotal).toBe(100000);
+  });
+
+  it("counts money by the day it was paid, not the day of the charge", async () => {
+    const paymentRepo = createMockPaymentRepo();
+    const sessionRepo = createMockSessionRepo();
+    const now = new Date(2026, 11, 23, 12, 0);
+    const base = { patientId: "p1", sessionId: null, frequency: PaymentFrequency.PER_SESSION, invoiceStatus: InvoiceStatus.PENDING, method: null, receiptNumber: null, notes: "", periodStart: null, periodEnd: null, createdAt: now, updatedAt: now };
+    await paymentRepo.save({ ...base, id: "old-paid-today", amount: 200000, date: new Date(2026, 11, 10, 15), status: PaymentStatus.PAID, paidAt: new Date(2026, 11, 23, 9) });
+    await paymentRepo.save({ ...base, id: "today-paid-yesterday", amount: 70000, date: new Date(2026, 11, 23, 8), status: PaymentStatus.PAID, paidAt: new Date(2026, 11, 22, 18) });
+    await paymentRepo.save({ ...base, id: "legacy-no-paidAt", amount: 5000, date: new Date(2026, 11, 23, 10), status: PaymentStatus.PAID, paidAt: null });
+    await paymentRepo.save({ ...base, id: "pending-today", amount: 99000, date: new Date(2026, 11, 23, 10), status: PaymentStatus.PENDING, paidAt: null });
+
+    const data = await new GetDashboardData(paymentRepo, sessionRepo).execute(now);
+    expect(data.totalCollectedToday).toBe(205000);
   });
 
   it("does not count cancelled sessions", async () => {

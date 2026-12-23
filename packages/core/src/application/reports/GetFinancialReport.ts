@@ -5,6 +5,8 @@ import { SessionRepository } from "../../domain/ports/SessionRepository";
 import { InvoiceStatus } from "../../domain/value-objects/InvoiceStatus";
 import { PaymentStatus } from "../../domain/value-objects/PaymentStatus";
 import { SessionStatus } from "../../domain/value-objects/SessionStatus";
+import { CancelReason } from "../../domain/value-objects/CancelReason";
+import { paidOn } from "../../domain/services/collected";
 import { OVERDUE_AFTER_DAYS } from "../attendance/GetPatientBalance";
 
 /** Paraguay: fees include 10% IVA, so the tax inside an amount is amount / 11. */
@@ -46,8 +48,6 @@ export interface FinancialReport {
   /** Collected from 1 January of the period's year to the end of the period (IRP reference). */
   yearToDate: number;
 }
-
-const paidOn = (p: Payment) => (p.paidAt ? new Date(p.paidAt) : new Date(p.date));
 
 export class GetFinancialReport {
   constructor(
@@ -96,7 +96,9 @@ export class GetFinancialReport {
 
     const attended = sessions.filter((s) => s.status === SessionStatus.COMPLETED).length;
     const noShow = sessions.filter((s) => s.status === SessionStatus.NO_SHOW).length;
-    const cancelled = sessions.filter((s) => s.status === SessionStatus.CANCELLED).length;
+    // A RESCHEDULED placeholder only marks a regular slot whose session moved: neither booked nor cancelled.
+    const counted = sessions.filter((s) => s.cancelReason !== CancelReason.RESCHEDULED);
+    const cancelled = counted.filter((s) => s.status === SessionStatus.CANCELLED).length;
 
     const yearStart = new Date(new Date(to.getTime() - 1).getFullYear(), 0, 1);
     const yearToDate = paid.filter((p) => paidOn(p) >= yearStart && paidOn(p) < to).reduce((s, p) => s + p.amount, 0);
@@ -114,7 +116,7 @@ export class GetFinancialReport {
       notInvoiced: sum(collectedHere.filter((p) => p.invoiceStatus !== InvoiceStatus.ISSUED)),
       debtors: [...debts.values()].sort((a, b) => b.pending - a.pending),
       sessions: {
-        booked: sessions.length - cancelled,
+        booked: counted.length - cancelled,
         attended,
         noShow,
         cancelled,

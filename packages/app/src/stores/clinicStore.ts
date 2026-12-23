@@ -20,8 +20,11 @@ export const useClinicStore = create<ClinicState>((set) => ({
   profile: null,
   loading: true,
   load: async () => {
-    const profile = await getUseCase.execute();
-    set({ profile, loading: false });
+    try {
+      set({ profile: await getUseCase.execute() });
+    } finally {
+      set({ loading: false });
+    }
   },
   save: async (input) => {
     const profile = await saveUseCase.execute(input);

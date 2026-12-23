@@ -9,7 +9,7 @@ import {
   eachDateKey,
   fromDateKey,
 } from "@consientemente/core";
-import { createPatientRepository, createSessionRepository } from "../adapters/repositoryFactory";
+import { createPatientRepository, createPaymentRepository, createSessionRepository } from "../adapters/repositoryFactory";
 import { useCalendarExceptionStore } from "../stores/calendarExceptionStore";
 import { getHoliday } from "./holidays";
 import { regularSlotsOn, slotKey, DEFAULT_SESSION_DURATION } from "./schedule";
@@ -20,7 +20,7 @@ import { regularSlotsOn, slotKey, DEFAULT_SESSION_DURATION } from "./schedule";
 const sessionRepo = createSessionRepository();
 const patientRepo = createPatientRepository();
 const scheduleUseCase = new ScheduleSession(sessionRepo);
-const setStatusUseCase = new SetSessionStatus(sessionRepo);
+const setStatusUseCase = new SetSessionStatus(sessionRepo, createPaymentRepository());
 
 const ACTIVE_STATUSES = new Set<string>([
   SessionStatus.WAITING_CONFIRMATION,

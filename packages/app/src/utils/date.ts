@@ -17,7 +17,8 @@ export function getMonthDays(year: number, month: number): Date[] {
   const lastDay = new Date(year, month + 1, 0);
   const days: Date[] = [];
 
-  const startPad = firstDay.getDay();
+  // Weeks start on Monday, like the week view.
+  const startPad = (firstDay.getDay() + 6) % 7;
   for (let i = startPad - 1; i >= 0; i--) {
     const d = new Date(year, month, -i);
     days.push(d);
@@ -46,6 +47,16 @@ export function isSameMonth(date: Date, month: Date): boolean {
   return date.getFullYear() === month.getFullYear() && date.getMonth() === month.getMonth();
 }
 
+/** "miércoles 23 de diciembre" (no year), for headings. */
+export function formatLongDay(date: Date): string {
+  try {
+    const text = date.toLocaleDateString(getLocale(), { weekday: "long", day: "numeric", month: "long" });
+    return text.charAt(0).toUpperCase() + text.slice(1);
+  } catch {
+    return formatDate(date);
+  }
+}
+
 export function formatDate(date: Date): string {
   if (!date || Number.isNaN(date.getTime())) return "--";
   try {
@@ -58,7 +69,8 @@ export function formatDate(date: Date): string {
 export function formatTime(date: Date): string {
   if (!date || Number.isNaN(date.getTime())) return "--:--";
   try {
-    return date.toLocaleTimeString(getLocale(), { hour: "2-digit", minute: "2-digit" });
+    // 24-hour clock in Spanish and Italian ("15:00", not "03:00 p. m.").
+    return date.toLocaleTimeString(getLocale(), { hour: "2-digit", minute: "2-digit", hour12: getLanguage() === "en" });
   } catch {
     const h = String(date.getHours()).padStart(2, "0");
     const m = String(date.getMinutes()).padStart(2, "0");
